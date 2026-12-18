@@ -1,0 +1,1182 @@
+{
+  "brand_groups_version": 1,
+  "brand_groups": [
+    {
+      "id": "brand-1",
+      "name": "Yamaha",
+      "enabled": true,
+      "terms": [
+        {
+          "text": "Yamaha",
+          "enabled": true,
+          "kind": "brand"
+        },
+        {
+          "text": "MT15",
+          "enabled": true,
+          "kind": "model"
+        },
+        {
+          "text": "R2",
+          "enabled": true,
+          "kind": "model"
+        },
+        {
+          "text": "R15",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "R15M",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "R15S",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "R15 V3",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "R15 V4",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "YZF R15",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "YZF R15M",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "YZF R2",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "MT15 V2",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "MT03",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "R3",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "YZF R3",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "XSR 155",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZ",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZS",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZ FI",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZS FI",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZS V4",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZS Hybrid",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZS FI Hybrid",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZ X",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZ X Hybrid",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "FZ Rave",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Aerox",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Aerox 155",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Aerox E",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RayZR",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RayZR 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RayZR Street Rally",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Fascino",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Fascino 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "EC06",
+          "enabled": true,
+          "kind": "auto"
+        }
+      ]
+    },
+    {
+      "id": "brand-2",
+      "name": "Bajaj",
+      "enabled": true,
+      "terms": [
+        {
+          "text": "Bajaj",
+          "enabled": true,
+          "kind": "brand"
+        },
+        {
+          "text": "Pulsar",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar 150",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar 220F",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "NS125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "NS160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "NS200",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "NS400Z",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "N160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "N250",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RS200",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar NS125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar NS160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar NS200",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar NS400Z",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar N160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar N250",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pulsar RS200",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Dominar",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Dominar 250",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Dominar 400",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Avenger 220",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Platina",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Platina 100",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Platina 110",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Freedom 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Chetak",
+          "enabled": true,
+          "kind": "auto"
+        }
+      ]
+    },
+    {
+      "id": "brand-3",
+      "name": "Hero",
+      "enabled": true,
+      "terms": [
+        {
+          "text": "Hero",
+          "enabled": true,
+          "kind": "brand"
+        },
+        {
+          "text": "Hero MotoCorp",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xpulse",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xpulse 200",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xpulse 200 4V",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xpulse 210",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xpulse 450",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xtreme 125R",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xtreme 160R",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xtreme 160R 4V",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xtreme 250R",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Karizma",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Karizma XMR",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Splendor",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Splendor Plus",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Splendor Plus XTEC",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Super Splendor",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "HF Deluxe",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "HF100",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Glamour X",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Passion Plus",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xoom 110",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xoom 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Xoom 160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Destini 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Pleasure Plus",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Vida V2",
+          "enabled": true,
+          "kind": "auto"
+        }
+      ]
+    },
+    {
+      "id": "brand-4",
+      "name": "Honda",
+      "enabled": true,
+      "terms": [
+        {
+          "text": "Honda",
+          "enabled": true,
+          "kind": "brand"
+        },
+        {
+          "text": "HMSI",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Honda BigWing",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Honda 2Wheelers",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Activa",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Activa 110",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Activa 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Activa e",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Dio 110",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Dio 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Shine 100",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Shine 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "SP125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "SP160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Livo",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "CB125 Hornet",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Hornet 2.0",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "NX200",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "NX500",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "CB350",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "CB350RS",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "CB350C",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Hness CB350",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "H'ness CB350",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Rebel 300",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Rebel 500",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "CB750 Hornet",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "CB1000 Hornet",
+          "enabled": true,
+          "kind": "auto"
+        }
+      ]
+    },
+    {
+      "id": "brand-5",
+      "name": "Royal Enfield",
+      "enabled": true,
+      "terms": [
+        {
+          "text": "Royal Enfield",
+          "enabled": true,
+          "kind": "brand"
+        },
+        {
+          "text": "Classic 350",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Classic 650",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Goan Classic 350",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Bullet 350",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Bullet 650",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Hunter 350",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Meteor 350",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Super Meteor 650",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Himalayan 440",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Himalayan 450",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Himalayan 750",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Guerrilla 450",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Scram 440",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Interceptor 650",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Continental GT 650",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "GT650",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "INT650",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Shotgun 650",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Bear 650",
+          "enabled": true,
+          "kind": "auto"
+        }
+      ]
+    },
+    {
+      "id": "brand-6",
+      "name": "Suzuki",
+      "enabled": true,
+      "terms": [
+        {
+          "text": "Suzuki",
+          "enabled": true,
+          "kind": "brand"
+        },
+        {
+          "text": "Gixxer",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Gixxer 155",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Gixxer SF",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Gixxer SF 155",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Gixxer 250",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Gixxer SF 250",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "V Strom",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "V Strom SX",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "V Strom 250",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "V Strom 800DE",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "GSX 8R",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Hayabusa",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Access 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "e Access",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Burgman",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Burgman Street",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Burgman Street EX",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Burgman 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Avenis",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Avenis 125",
+          "enabled": true,
+          "kind": "auto"
+        }
+      ]
+    },
+    {
+      "id": "brand-7",
+      "name": "TVS",
+      "enabled": true,
+      "terms": [
+        {
+          "text": "TVS",
+          "enabled": true,
+          "kind": "brand"
+        },
+        {
+          "text": "TVS Motor",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache RTR",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache RTR 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache RTR 160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache RTR 160 4V",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache RTR 180",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache RTR 200 4V",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache RTR 310",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache RR 310",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Apache RTX",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RTR 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RTR 125 LC",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RTR 160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RTR 160 4V",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RTR 180",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RTR 200",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RTR 200 4V",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RTR 310",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RR 310",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Raider 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Ronin 225",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "NTorq",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "NTorq 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "NTorq 150",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Jupiter 110",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Jupiter 125",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "iQube",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "iQube S",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "iQube ST",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "XL100",
+          "enabled": true,
+          "kind": "auto"
+        }
+      ]
+    },
+    {
+      "id": "brand-8",
+      "name": "KTM",
+      "enabled": true,
+      "terms": [
+        {
+          "text": "KTM",
+          "enabled": true,
+          "kind": "brand"
+        },
+        {
+          "text": "KTM India",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Duke 160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "160 Duke",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Duke 200",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "200 Duke",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Duke 250",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "250 Duke",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Duke 390",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "390 Duke",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "390 Duke R",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RC 160",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RC 200",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "RC 390",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "250 Adventure",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Adventure 250",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "390 Adventure",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Adventure 390",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "390 Adventure X",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "390 Adventure R",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "390 Adventure S",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "ADV 250",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "ADV 390",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "390 Enduro R",
+          "enabled": true,
+          "kind": "auto"
+        },
+        {
+          "text": "Enduro 390",
+          "enabled": true,
+          "kind": "auto"
+        }
+      ]
+    }
+  ],
+  "excluded_keywords": [
+    "eSUV",
+    "#HondaAlpha",
+    "Honda Alpha",
+    "Honda Aloha",
+    "Honda Avancier",
+    "#HondaAvancier",
+    "@hondacarindia",
+    "#hondacars",
+    "#HondaHMark",
+    "Maruti",
+    "#marutisuzuki",
+    "Nexa",
+    "Auto Rickshaw",
+    "AutoRickshaw",
+    "Vintagecars",
+    "Honda Elevate",
+    "Honda City",
+    "Honda Amaze",
+    "Honda ZR-V",
+    "Honda Prelude",
+    "Brezza",
+    "Vitara",
+    "Victoris",
+    "Dzire",
+    "Baleno",
+    "Ertiga",
+    "Maxima",
+    "ElectricSUV",
+    "ElectricCar",
+    "7-Seater",
+    "Boot Space",
+    "Bootspace",
+    "CarFeatures",
+    "Dr Doom",
+    "Dr. Doom",
+    "TVS Originals",
+    "Diecast",
+    "Stay Cool helmet"
+  ],
+  "two_wheeler_only": true
+}

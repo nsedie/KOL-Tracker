@@ -1,0 +1,37 @@
+KOL Tracker for Windows
+=======================
+
+Open KOL Tracker from the desktop or Start menu. Python is included.
+For live scans, install Google Chrome and sign in with your own Instagram
+account using the Login button. Use your own Windows account on a shared PC.
+
+First report
+------------
+1. Choose Manage brands & keywords. Review the team list or select a brand
+   and paste more keywords. Press Enter, then Test a caption and Save.
+2. Upload an Excel workbook with Instagram profile links or usernames.
+3. Pick the start and end dates. KOL Tracker remembers your last valid range.
+4. Sign in, start the scan, then check the Detailed Log and Scan Audit.
+5. Export the workbook. It is saved next to the original creator workbook.
+   Look for Matched Terms and Match Evidence in Brand Mentions.
+
+Working offline
+---------------
+Use KOL Tracker Offline in the Start menu to skip the startup session check.
+Reapply brand rules updates a current report without collecting posts again.
+Reanalyse saved posts reads only local data for the selected accounts and
+dates. A new installation has no stored posts. Coverage is unverified.
+
+Privacy and updates
+-------------------
+The starter list contains eight brands and the team's model keywords and
+exclusions. Changes on your computer are local. Settings and posts do not
+sync between team members.
+
+Settings, login data and cached posts are stored separately in
+%LOCALAPPDATA%\KOL Tracker\Data. Keep this folder private.
+
+Close KOL Tracker before updating or uninstalling. You can remove the app
+from Windows Settings under Installed apps. Your local data stays on the
+computer after uninstalling. To clear a saved session, sign out in the
+Instagram browser window before removing the app.

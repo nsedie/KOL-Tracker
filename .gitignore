@@ -1,0 +1,37 @@
+# Local settings, credentials, collected records and exports
+/config*.json
+/config*.tmp
+/user_data/
+/outputs/
+**/scan_cache/
+auth.json
+*.har
+*.xlsx
+*.xls
+*.csv
+*.log
+*.sqlite*
+*.db
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+
+# Local audit, experiments and build outputs
+/memory.md
+/scratch*.py
+*.zip
+*.exe
+*.msi
+*.7z
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.idea/
+.vscode/
+Thumbs.db
