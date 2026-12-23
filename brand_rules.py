@@ -23,6 +23,7 @@ VERSION = 1
 TERM_KINDS = ("auto", "brand", "model", "literal", "hashtag", "handle")
 _RESERVED = {
     "all brands", "account", "ig username", "total mentions", "total engagement (likes+comments)",
+    "platform", "username", "total reactions", "total shares", "total engagement (likes/reactions+comments)",
     "total views", "unique matched posts", "matched posts", "total brand mentions", "metric notes", "hit rate",
 }
 _DASHES = str.maketrans({dash: "-" for dash in "‐‑‒–—―−﹘﹣－"})

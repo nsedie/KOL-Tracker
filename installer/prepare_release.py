@@ -36,7 +36,9 @@ def prepare(folder: Path, manifest: Path) -> None:
     if set(seed) != {"brand_groups", "brand_groups_version", "excluded_keywords", "two_wheeler_only"}:
         raise ValueError("The installer requires a reviewed team keyword file.")
     write_notices(folder)
-    banned = {"user_data", "scan_cache", "outputs", "cookies", "auth.json", "config.json", ".env", ".git"}
+    banned = {"user_data", "facebook_user_data", "scan_cache", "outputs", "cookies", "auth.json",
+              "config.json", ".env", ".git", "local state", "login data", "history", "session storage",
+              "local storage", "indexeddb", "cache", "code cache", "preferences", "storage_state.json"}
     lines = []
     dirs = []
     for path in sorted(folder.rglob("*")):
@@ -44,7 +46,7 @@ def prepare(folder: Path, manifest: Path) -> None:
         if (path.is_symlink() or not path.resolve().is_relative_to(folder.resolve())
                 or banned.intersection(part.lower() for part in relative.parts)
                 or path.name.lower().startswith("config.pre-")
-                or path.suffix.lower() in {".xlsx", ".xls", ".csv", ".har", ".db", ".sqlite", ".log"}
+                or path.suffix.lower() in {".xlsx", ".xls", ".csv", ".har", ".db", ".sqlite", ".sqlite3", ".log", ".ldb"}
                 or any(c in str(relative) for c in '$*?"\n\r')):
             raise ValueError(f"Unexpected item in packaged files: {relative}")
         if path.is_dir():

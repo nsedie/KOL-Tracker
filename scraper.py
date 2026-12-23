@@ -363,9 +363,12 @@ class IgScraper:
         return page
 
     def wait_for_login(self, page: Page, check_interval: float = 2.0) -> str:
-        """Poll until login is detected."""
+        """Release the browser lock when a user closes the sign-in window."""
         self._log("Waiting for login...")
-        while True:
+        deadline = time.monotonic() + 600
+        while time.monotonic() < deadline:
+            if page.is_closed():
+                raise RuntimeError("Instagram sign-in window closed.")
             time.sleep(check_interval)
 
             try:
@@ -397,6 +400,7 @@ class IgScraper:
                     return username
             except PlaywrightError as e:
                 self._log(f"Error checking login state: {e}")
+        raise RuntimeError("Instagram sign-in timed out.")
 
     def _parse_kmb(self, text: str) -> Optional[int]:
         """Parse abbreviated numbers like 1.5M, 10K, 12,345."""

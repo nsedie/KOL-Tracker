@@ -1,6 +1,6 @@
 # KOL Tracker Windows installer
 
-The single file to distribute is `KOL_Tracker_Setup_x64.exe`. It installs for the current Windows user. The inner `KOL Tracker.exe` needs the full installed directory. The offline shortcut skips the saved-session check. Live scans use the user's Google Chrome installation.
+The single file to distribute is `KOL_Tracker_Setup_x64.exe`. Version 1.1.1 supports Instagram and Facebook, including view counts from the Facebook Reels tab. It installs for the current Windows user. The inner `KOL Tracker.exe` needs the full installed directory. The offline shortcut skips browser session checks. Live scans use Google Chrome and independent profiles for each service.
 
 ## Rebuild
 
@@ -17,6 +17,7 @@ The script also accepts `-Python`, `-MakeNSIS` and `-OutputFolder` paths. Use an
 ## Release checks
 
 - Review `installer/team-defaults.json` for the intended public brand and exclusion terms. This reviewed starter file is independent of the local working configuration. Never replace it with a working profile or a personal settings file.
+- Keep both `user_data` and `facebook_user_data` outside the distribution. The Facebook collector reads the rendered feed. Test with authorized Pages before rollout because different layouts, access restrictions and language settings can change the results. The automated feed tests run on synthetic pages in offline Chrome.
 - The spec includes the two artwork files, CTk assets, Patchright driver and runtime dependencies. The packaging script validates required files, rejects common private data paths and makes the uninstall list from the exact release contents.
 - Test install and uninstall on a disposable Windows account. Verify the desktop, Start menu and offline shortcuts, the saved date range, and Excel export using synthetic data.
 - Program files go under `%LOCALAPPDATA%\Programs\KOL Tracker`. The app seeds settings only on first launch. Updates and uninstall preserve `%LOCALAPPDATA%\KOL Tracker\Data`, including local authentication data. Never distribute that folder.

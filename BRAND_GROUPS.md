@@ -2,13 +2,26 @@
 
 ## First launch
 
-Open **KOL Tracker** from the desktop or Start menu. Use **KOL Tracker Offline** to skip the Instagram session check. No login is needed to manage terms, test captions or read saved posts.
+Open **KOL Tracker** from the Start menu, or run `python app.py` from the project folder. **KOL Tracker Offline** and `python app.py --offline` skip browser session checks. You can manage terms, test captions and review previously saved posts offline.
 
-New Windows installations include eight brands, 216 terms and 38 exclusions. A fresh source checkout starts with the standard brand defaults. To run the source offline, use `python app.py --offline`. The last valid start and end dates are restored when you reopen the app.
+## Track Instagram and Facebook together
+
+1. Click **Save blank Excel template**. Fill the first sheet with one creator per row. You may leave either platform blank. Replace these sample entries with your own profiles.
+
+   | Publication | Instagram | Facebook |
+   | --- | --- | --- |
+   | Example publication | `@demo_rides` | `https://www.facebook.com/demo.rides/` |
+   | Example Page | | `https://www.facebook.com/profile.php?id=1234567890123456` |
+
+2. Select **Upload Excel**. Existing lists can also have one profile URL per row in a **Link** column. For bare usernames in a shared column, specify **Instagram** or **Facebook** in a **Platform** column. The default is Instagram. Use a full profile URL for long numeric IDs to avoid Excel rounding.
+3. Select **Both**, **Instagram** or **Facebook** under a mixed workbook. Sign in to the selected services in their own Chrome windows. Credentials belong in the appropriate site’s browser window only. Each platform has a separate local profile. Keep the entire installed data directory private at `%LOCALAPPDATA%\KOL Tracker\Data`.
+4. Set the dates and keywords, then select **Start Scan**. A creator with both profiles has two separate account rows. The same name, post ID or caption on different platforms does not combine the results.
+5. Review **Scan Audit**. Facebook reads visible, dated feed posts from accessible Pages and profiles. English interface labels help identify dates, reactions, comments, shares and views. A partial feed, hidden counts, approximate dates or missing caption text can affect coverage. Check the individual post before relying on a match. The app does not transcribe speech or read text embedded in images.
+6. Use **All platforms** above the table to filter the display. **Export .xlsx** saves the full active report. To change the set of accounts after scanning, export first and then choose **Replace**.
+
+When a Facebook Reel has no view count in the feed, the tracker checks the creator’s Reels tab and matches the count by Reel ID. A label like **2.5K** appears as **2,500** in the report. **Review Flag** preserves the rounded label and **Metric Notes** identifies totals that include rounded figures. A missing count stays unavailable unless a previous scan saved a value. An explicit zero counts as zero.
 
 ## Upgrading older settings
-
-This section applies only if you have a legacy settings file. The Windows installation stores its copy in `%LOCALAPPDATA%\KOL Tracker\Data`. The source launcher uses the project directory.
 
 **Review brand migration** shows the proposed groups. Read **Migration notes**, review the list, then select **Save**. Cancel leaves the file alone. Reopen **Manage brands & keywords** to finish the review before scanning or changing exclusions.
 
@@ -40,11 +53,11 @@ Equivalent spellings such as MT-15 and MT 15 share one owner, even when disabled
 
 **Reapply brand rules** rebuilds the visible report from the in-range records the collector actually returned, including unmatched and previously suppressed records. Saving brand changes offers an immediate update. Choose **No** to keep the visible version, filters and export columns until you reapply. Choose **Cancel** to keep both settings and results unchanged. The footer identifies the rules and shows the before and after counts. Idle exclusion and vehicle changes normally apply immediately. If a brand change is pending you can choose when to apply it. Reapplying does not contact Instagram or change the original scan dates, failures or partial status.
 
-**Reanalyse saved posts** uses the loaded accounts and chosen dates. It reads only their version 2 files under `user_data/scan_cache`. The separate view shows usable account and post counts. **Scan Audit** distinguishes missing, invalid or unsupported files, no stored posts, skipped records and usable records with zero credits. Coverage is unverified. A stored date range cannot prove that every post was collected. Anything never stored cannot be recovered here. **Back to live report** restores the prior report and its original dates and rules. Save each workbook separately with **Export .xlsx**.
+**Reanalyse saved posts** uses the loaded accounts and chosen dates. It reads only their version 2 files under `user_data/scan_cache`. Facebook files are in its separate `facebook` subfolder. The separate view shows usable account and post counts. **Scan Audit** distinguishes missing, invalid or unsupported files, no stored posts, skipped records and usable records with zero credits. Coverage is unverified. A stored date range cannot prove that every post was collected. Anything never stored cannot be recovered here. **Back to live report** restores the prior report and its original dates and rules. Save each workbook separately with **Export .xlsx**.
 
 ## Read the dashboard and Excel
 
-**Detailed Log** shows one row per creator, post and credited brand. Filter by brand to include model-only references. Search the configured term, observed wording, brand or caption. Select a row and choose **View evidence** or press Enter for the full caption and sources. Double-click opens a validated Instagram link. **Matches only** hides zero-credit rows in Summary Matrix and Scan Audit. Detailed Log already contains only credits. Display filters leave the full report, KPIs and export unchanged.
+**Detailed Log** shows one row per creator, post and credited brand. Filter by brand to include model-only references. Search the configured term, observed wording, brand or caption. Select a row and choose **View evidence** or press Enter for the full caption and sources. Double-click opens a validated Instagram or Facebook link. **Matches only** hides zero-credit rows in Summary Matrix and Scan Audit. Detailed Log already contains only credits. Display filters leave the full report, KPIs and export unchanged.
 
 | Measure | Meaning |
 | --- | --- |
@@ -52,9 +65,9 @@ Equivalent spellings such as MT-15 and MT 15 share one owner, even when disabled
 | Brand mentions | Distinct post and brand pairs. Several Yamaha terms still give one Yamaha credit. |
 | Creator totals | A collaboration counts once for each observed creator. Shared posts and metrics count once globally, so summing creators can overstate global totals. |
 | Hit rate | Matched creator/post pairs divided by scanned creator/post pairs. A missing or zero denominator gives no rate. |
-| Engagement | Available likes plus comments. Missing components are flagged. Entirely unavailable totals are blank or a dash. Reposts remain separate. Hidden likes, zero, unknown values and non-video views are distinguished. |
+| Engagement | Available Instagram likes or Facebook reactions plus comments. Shares and reposts are separate. Missing components are flagged. Entirely unavailable totals are blank or a dash. |
 
-Each export creates a new `IG_Brand_Mentions_*.xlsx` beside the input workbook.
+Each export creates a new workbook beside the input file. Facebook and mixed reports use `Social_Brand_Mentions_*.xlsx`. Instagram reports use `IG_Brand_Mentions_*.xlsx`. The platform and account name stay visible as you scroll in social reports.
 
 - **Brand Mentions** keeps **Matched Keyword** as the row's parent brand and **All Matched Keywords** as the ordered credited brands. **Brand** and **All Matched Brands** make this explicit. See **Matched Terms**, **Observed Text**, **Match Sources**, **Match Evidence**, **Review Flag** and **Post ID** for the reason. Match Context belongs to the current brand.
 - Raw detail metrics repeat for comparisons and collaborations. Sum **Unique Post**, **Unique Brand Mention**, **Views Counted Once** and **Engagement Counted Once** across the full sheet for global totals. Those flags mark the first occurrence, so use **Brand Summary** for creator totals.

@@ -1,6 +1,6 @@
 # KOL Tracker
 
-KOL Tracker turns an Excel list of Instagram creators into a campaign report. See which key opinion leaders (KOLs) mentioned each brand, compare their results and open the posts behind the numbers.
+KOL Tracker turns an Excel list of **Instagram and Facebook** accounts into a campaign report. See which creators mentioned each brand, compare results by platform and open the posts behind the numbers.
 
 The app checks captions, hashtags, `@mentions` and available account tags on posts, Reels and carousels. It groups models by brand, so **MT15** can count for **Yamaha** even when the caption omits the brand name.
 
@@ -10,7 +10,7 @@ The app checks captions, hashtags, `@mentions` and available account tags on pos
 
 Download `KOL_Tracker_Setup_x64.exe`, check its SHA-256 checksum against the release page and run the installer. Follow the prompts to install the app for your Windows account. Python is included. Windows may show an unknown publisher warning because the installer is unsigned.
 
-Open **KOL Tracker** from your desktop or Start menu. The window is titled **IG Brand Mention Tracker**. Live scans require Google Chrome, internet access and your own Instagram account.
+Open **KOL Tracker** from your desktop or Start menu. Live scans require Google Chrome, internet access and your own login for each platform you choose. To update, close KOL Tracker and run the new installer. Your existing settings, saved posts and browser sessions stay on this PC.
 
 ### Try it without signing in
 
@@ -27,19 +27,19 @@ Each brand counts once per post. Check the context of short terms such as `R2` b
 
 ### 1. Prepare a creator list
 
-On the first worksheet, put `Instagram` in cell A1 and enter one username or profile URL per row. The `Publication` column is optional.
+Click **Save blank Excel template** or use the first worksheet of your own workbook. Put one creator on each row. The `Publication` column is optional. Leave a platform blank if you only want to track one account.
 
-| Instagram | Publication |
-| --- | --- |
-| `@demo_rides` | Demo Rides |
-| `https://www.instagram.com/demo_garage/` | Demo Garage |
+| Publication | Instagram | Facebook |
+| --- | --- | --- |
+| Demo Rides | `@demo_rides` | `https://www.facebook.com/demo.rides/` |
+| Demo Garage | `https://www.instagram.com/demo_garage/` | |
 
-Replace the examples with your creators. Links to individual posts and Reels are skipped. Save as `.xlsx` or `.xls` in a writable folder.
+Replace the examples with your creators. Use Facebook Page or profile links. Links to individual posts and Reels are skipped. Save as `.xlsx` or `.xls` in a writable folder.
 
-### 2. Connect Instagram and load the workbook
+### 2. Load the workbook and sign in
 
-1. Click **Login to Instagram**. Sign in and complete any verification in the Chrome window that opens. Wait for it to close and check for **Instagram session active**.
-2. Click **Upload Excel** and choose the workbook. If prompted, select the Instagram column and click **Apply Mapping**. Check the account count under the filename.
+1. Click **Upload Excel** and choose the workbook. For a mixed list, select **Both**, **Instagram** or **Facebook** under the filename. Check **Scan Audit** for duplicates or skipped inputs.
+2. Click **Sign in** beside each selected platform. Complete sign-in and any verification in the Chrome window that opens. The app keeps a separate browser profile for each service.
 
 ### 3. Set the dates and keywords
 
@@ -61,9 +61,15 @@ Start with a few accounts and the default settings of **Balanced** speed and **5
 
 ### 5. Export the report
 
-Click **Export .xlsx**. The tracker saves a new `IG_Brand_Mentions_*.xlsx` beside your input workbook. The export includes the full active report, even if you filtered the screen. Export before replacing the workbook or closing the app.
+Click **Export .xlsx**. The tracker saves a new workbook beside your input file. Facebook and mixed reports start with `Social_Brand_Mentions_`. Instagram reports start with `IG_Brand_Mentions_`. The export includes the full active report, even if you filtered the screen. Export before replacing the workbook or closing the app.
 
 For campaign totals, sum **Unique Post**, **Unique Brand Mention**, **Views Counted Once** and **Engagement Counted Once** in **Brand Mentions**. These columns avoid counting a shared post or comparison twice.
+
+### Facebook coverage and Reel views
+
+Facebook scans read dated posts visible in the selected Page or profile feed. Use the English interface for date and metric labels. A partial feed can miss posts, so check **Scan Audit** before interpreting a zero.
+
+When a Reel has no view count in the feed, the tracker looks for its ID on the creator’s Reels tab. Excel shows a label like **2.5K** as **2,500**. **Review Flag** records the original rounded label, and **Metric Notes** identifies totals with rounded figures. To refresh missing counts from an earlier version, run a live scan for those dates and export a new workbook.
 
 ## Update results without another scan
 
@@ -82,7 +88,7 @@ For campaign totals, sum **Unique Post**, **Unique Brand Mention**, **Views Coun
 
 Each Windows user signs in separately. Settings, browser sessions and saved posts stay in `%LOCALAPPDATA%\KOL Tracker\Data` and remain there after uninstalling. Keep that folder private. Review reports before sharing them because they can include captions and extra columns from the input workbook.
 
-Use accounts and data you are authorized to access and follow Instagram’s terms. Instagram may limit access to posts or hide metrics. A keyword match alone cannot establish sentiment or sponsorship.
+Use accounts and data you are authorized to access and follow each platform’s terms. Either service may limit access to posts or hide metrics. A keyword match alone cannot establish sentiment or sponsorship.
 
 <details>
 <summary>Run from source and build the installer</summary>
@@ -97,3 +103,5 @@ python app.py --offline
 Run the tests with `python -B -m unittest discover -v`. See the [Windows build instructions](installer/BUILD.md) and [dependencies](requirements.txt). The installer uses [the starter keyword file](installer/team-defaults.json). A fresh source checkout uses the standard defaults.
 
 </details>
+
+[☕ Buy me a coffee](https://buymeacoffee.com/nsedie)

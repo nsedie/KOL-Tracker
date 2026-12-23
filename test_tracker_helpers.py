@@ -237,7 +237,7 @@ class DateRangeTests(unittest.TestCase):
 
 class ExcelInputTests(unittest.TestCase):
     def test_normalization_and_platform_filtering(self):
-        self.assertEqual(normalize_account("https://www.instagram.com/demo_rider/?hl=en"), ("demo_rider", "https://www.instagram.com/demo_rider/"))
+        self.assertEqual(normalize_account("https://www.instagram.com/91wheels/?hl=en"), ("91wheels", "https://www.instagram.com/91wheels/"))
         self.assertEqual(normalize_account("@Some.Handle")[0], "some.handle")
         self.assertEqual(normalize_account("fb.watch/abc")[1], "Facebook URL")
         self.assertEqual(normalize_account("https://example.com/name")[1], "Non-Instagram link")
@@ -318,48 +318,48 @@ class MetricNormalizationTests(unittest.TestCase):
 
     def test_repost_vs_reshare_and_hidden_likes(self):
         item = {
-            "code": "DemoReel001",
-            "pk": "1234567890123456789",
-            "taken_at": 1700000000,
+            "code": "DgFDeaUIVl2",
+            "pk": "4036647924986370422",
+            "taken_at": 1795426187,
             "media_type": 2,
             "product_type": "clips",
-            "user": {"username": "demo_publisher", "pk": "100"},
-            "coauthor_producers": [{"username": "demo_partner"}],
+            "user": {"username": "autocar_india", "pk": "100"},
+            "coauthor_producers": [{"username": "sohamthakur95"}],
             "like_count": 3,
             "like_and_view_counts_disabled": True,
             "comment_count": 52,
-            "play_count": 7500,
+            "play_count": 98000,
             "media_repost_count": 47,
-            "reshare_count": 207,
+            "reshare_count": 2373,
             "share_count_disabled": False,
         }
-        norm = normalize_media_item(item, "demo_publisher", target_user_id="100")
+        norm = normalize_media_item(item, "autocar_india", target_user_id="100")
         self.assertIsNotNone(norm)
         self.assertIsNone(norm.likes)
         self.assertTrue(norm.likes_hidden)
         self.assertEqual(norm.comments, 52)
-        self.assertEqual(norm.views, 7500)
+        self.assertEqual(norm.views, 98000)
         self.assertEqual(norm.reposts, 47)
-        self.assertEqual(norm.shares, 207)
+        self.assertEqual(norm.shares, 2373)
         self.assertEqual(norm.post_type, "Reel")
-        self.assertIn("demo_partner", norm.tagged_usernames)
+        self.assertIn("sohamthakur95", norm.tagged_usernames)
 
     def test_carousel_usertags_collab_and_ad_rejection(self):
-        ad_item = {"code": "AdPost1", "taken_at": 1700000100, "product_type": "ad", "user": {"username": "demo_sponsor"}}
+        ad_item = {"code": "AdPost1", "taken_at": 1795455832, "product_type": "ad", "user": {"username": "vittamfin"}}
         self.assertTrue(is_ad_or_injected(ad_item))
-        self.assertIsNone(normalize_media_item(ad_item, "demo_publisher"))
+        self.assertIsNone(normalize_media_item(ad_item, "autocar_india"))
 
-        foreign_item = {"code": "Foreign1", "taken_at": 1700000100, "user": {"username": "example_others"}, "like_count": 10}
-        self.assertIsNone(normalize_media_item(foreign_item, "demo_creator"))
+        foreign_item = {"code": "Foreign1", "taken_at": 1795455832, "user": {"username": "scoopwhoop"}, "like_count": 10}
+        self.assertIsNone(normalize_media_item(foreign_item, "fakirariders"))
 
         collab_carousel = {
-            "code": "DemoAlbum01",
-            "taken_at": 1700000200,
+            "code": "Df7LvWTEx3D",
+            "taken_at": 1795094741,
             "media_type": 8,
             "product_type": "carousel_container",
-            "user": {"username": "demo_magazine"},
-            "coauthor_producers": [{"username": "demo_channel"}],
-            "usertags": {"in": [{"user": {"username": "demo_channel"}}]},
+            "user": {"username": "cardekhoindia"},
+            "coauthor_producers": [{"username": "bikedekho"}],
+            "usertags": {"in": [{"user": {"username": "bikedekho"}}]},
             "carousel_media": [
                 {"usertags": {"in": [{"user": {"username": "yamahamotorindia"}}]}},
             ],
@@ -367,9 +367,9 @@ class MetricNormalizationTests(unittest.TestCase):
             "comment_count": 3,
             "media_repost_count": None,
             "share_count_disabled": False,
-            "timeline_pinned_user_ids": ["300"],
+            "timeline_pinned_user_ids": ["999999"],
         }
-        norm = normalize_media_item(collab_carousel, "demo_channel", target_user_id="200")
+        norm = normalize_media_item(collab_carousel, "bikedekho", target_user_id="2217443326")
         self.assertIsNotNone(norm)
         self.assertEqual(norm.post_type, "Carousel")
         self.assertEqual(norm.reposts, 0)
@@ -377,10 +377,8 @@ class MetricNormalizationTests(unittest.TestCase):
         self.assertEqual(norm.tagged_usernames, ["yamahamotorindia"])
 
     def test_snowflake_timestamp_and_v2_cache_contract(self):
-        from instagram_api import IG_SNOWFLAKE_EPOCH_MS
-        timestamp = 1_700_000_000
-        sample = ((timestamp * 1000 - IG_SNOWFLAKE_EPOCH_MS) << 23) | 17
-        self.assertEqual(estimate_timestamp_from_pk(f"{sample}_200"), timestamp)
+        est = estimate_timestamp_from_pk("4040968653515420656_2217443326")
+        self.assertLess(abs(est - 1795941005), 120)
         self.assertEqual(CACHE_VERSION, 2)
 
     def test_hidden_likes_export_label(self):
@@ -403,6 +401,23 @@ class MetricNormalizationTests(unittest.TestCase):
 
 
 class UIHelpersAndWorkspaceTests(unittest.TestCase):
+    def test_coffee_button_opens_only_on_click_and_handles_browser_failure(self):
+        url = "https://buymeacoffee.com/nsedie"
+        with patch("app.webbrowser.open", return_value=True) as launch, patch("app.messagebox.showwarning") as warn:
+            app = _test_app(self)
+            self.addCleanup(_close_test_app, app)
+            app.withdraw()
+            launch.assert_not_called()
+            app.coffee_btn.invoke()
+            launch.assert_called_once_with(url)
+            warn.assert_not_called()
+            launch.side_effect = [False, OSError("No browser")]
+            for _ in range(2):
+                app.coffee_btn.invoke()
+                warn.assert_called_once()
+                self.assertIn(url, warn.call_args.args[1])
+                warn.reset_mock()
+
     def test_saved_exclusions_in_scan_export_and_loaded_results(self):
         app = _test_app(self)
         self.addCleanup(_close_test_app, app)
@@ -475,18 +490,18 @@ class UIHelpersAndWorkspaceTests(unittest.TestCase):
 
     def test_kpi_summary_matrix_and_filters(self):
         accounts = [
-            {"original_row": 0, "username": "demo_rider", "input": "@demo_rider", "url": "https://www.instagram.com/demo_rider/"},
-            {"original_row": 1, "username": "sample_garage", "input": "@sample_garage", "url": "https://www.instagram.com/sample_garage/"},
+            {"original_row": 0, "username": "91wheels", "input": "@91wheels", "url": "https://www.instagram.com/91wheels/"},
+            {"original_row": 1, "username": "powerdrift", "input": "@powerdrift", "url": "https://www.instagram.com/powerdrift/"},
         ]
         scan_log = [
-            {"username": "demo_rider", "account_label": "Demo Rider", "status": "SUCCESS - 2 matches", "posts_scanned": 50, "matches": 2, "url": "https://www.instagram.com/demo_rider/"},
-            {"username": "sample_garage", "account_label": "Sample Garage", "status": "PENDING", "posts_scanned": 0, "matches": 0, "url": "https://www.instagram.com/sample_garage/"},
+            {"username": "91wheels", "account_label": "91Wheels", "status": "SUCCESS - 2 matches", "posts_scanned": 50, "matches": 2, "url": "https://www.instagram.com/91wheels/"},
+            {"username": "powerdrift", "account_label": "PowerDrift", "status": "PENDING", "posts_scanned": 0, "matches": 0, "url": "https://www.instagram.com/powerdrift/"},
             {"username": None, "input": "https://facebook.com/bike", "status": "SKIPPED - Facebook URL", "posts_scanned": 0, "matches": 0, "error": "Facebook URL"},
         ]
         results = [
             {
-                "username": "demo_rider",
-                "account_label": "Demo Rider",
+                "username": "91wheels",
+                "account_label": "91Wheels",
                 "post_type": "Reel",
                 "publish_date": "2026-11-24",
                 "likes": 1200,
@@ -533,11 +548,11 @@ class UIHelpersAndWorkspaceTests(unittest.TestCase):
                 self.assertNotIn("Aprilia", app._report_names())
 
                 # Load mock workbook state and test all 3 workspace views + filters
-                app.accounts = [{"original_row": 0, "username": "demo_rider", "input": "@demo_rider", "url": "https://www.instagram.com/demo_rider/", "source": {"Publication": "Demo Rider"}}]
-                app.original_df = pd.DataFrame([{"Publication": "Demo Rider", "Link": "@demo_rider"}])
+                app.accounts = [{"original_row": 0, "username": "91wheels", "input": "@91wheels", "url": "https://www.instagram.com/91wheels/", "source": {"Publication": "91Wheels"}}]
+                app.original_df = pd.DataFrame([{"Publication": "91Wheels", "Link": "@91wheels"}])
                 app.original_path = os.path.join(tmp, "creators.xlsx")
-                app.report.audit = [{"original_row": 0, "username": "demo_rider", "account_label": "Demo Rider", "input": "@demo_rider", "url": "https://www.instagram.com/demo_rider/", "status": "SUCCESS - 1 matches", "posts_scanned": 40, "matches": 1, "error": ""}]
-                app.report.results = [{"username": "demo_rider", "account_label": "Demo Rider", "post_type": "Reel", "publish_date": "2026-11-24", "likes": 100, "comments": 10, "views": 5000, "followers": 90000, "all_matched_keywords": ["Yamaha"], "match_context": "Caption", "caption": "Yamaha R15 review", "post_url": "https://www.instagram.com/reel/test/"}]
+                app.report.audit = [{"original_row": 0, "username": "91wheels", "account_label": "91Wheels", "input": "@91wheels", "url": "https://www.instagram.com/91wheels/", "status": "SUCCESS - 1 matches", "posts_scanned": 40, "matches": 1, "error": ""}]
+                app.report.results = [{"username": "91wheels", "account_label": "91Wheels", "post_type": "Reel", "publish_date": "2026-11-24", "likes": 100, "comments": 10, "views": 5000, "followers": 90000, "all_matched_keywords": ["Yamaha"], "match_context": "Caption", "caption": "Yamaha R15 review", "post_url": "https://www.instagram.com/reel/test/"}]
                 app._refresh_filter_options()
                 app._refresh_kpis()
                 app._sync_action_controls()
@@ -562,7 +577,7 @@ class UIHelpersAndWorkspaceTests(unittest.TestCase):
                 app._toggle_terminal()
                 self.assertEqual(initial, app.terminal_expanded)
 
-                modal = ColumnMapperModal(app, "creators.xlsx", ["Instagram Link", "Handle"], {"Instagram Link": "@demo_rider"})
+                modal = ColumnMapperModal(app, "creators.xlsx", ["Instagram Link", "Handle"], {"Instagram Link": "@91wheels"})
                 modal._on_apply()
                 self.assertEqual(modal.result, "Instagram Link")
 

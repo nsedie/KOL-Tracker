@@ -4,6 +4,7 @@ RequestExecutionLevel user
 !include "x64.nsh"
 !include "FileFunc.nsh"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\KOLTracker"
+!define APP_VERSION "1.1.1"
 Name "KOL Tracker"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\KOL Tracker"
@@ -12,17 +13,17 @@ SetCompressor /SOLID lzma
 SetCompressorDictSize 32
 SetDatablockOptimize on
 ManifestDPIAware true
-VIProductVersion "1.0.0.0"
+VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey "ProductName" "KOL Tracker"
 VIAddVersionKey "FileDescription" "KOL Tracker Setup for Windows x64"
-VIAddVersionKey "FileVersion" "1.0.0"
-VIAddVersionKey "ProductVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "${APP_VERSION}"
+VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "LegalCopyright" "KOL Tracker"
 !define MUI_ICON "..\assets\icon.ico"
 !define MUI_UNICON "..\assets\icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Install KOL Tracker"
-!define MUI_WELCOMEPAGE_TEXT "Track Instagram brand and model mentions and export reports to Excel.$\r$\n$\r$\nSetup installs KOL Tracker for your Windows account. Python is included. Live scans need Google Chrome and your own Instagram login.$\r$\n$\r$\nClose any running copy before updating. Your settings and saved posts are kept separately."
+!define MUI_WELCOMEPAGE_TEXT "Track brand mentions on Instagram and Facebook and export reports to Excel.$\r$\n$\r$\nSetup installs KOL Tracker for your Windows account. Python is included. Live scans need Google Chrome and a separate login for each selected platform.$\r$\n$\r$\nClose any running copy before updating. Your settings and saved posts are kept separately."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "KOL Tracker is installed"
@@ -31,7 +32,7 @@ VIAddVersionKey "LegalCopyright" "KOL Tracker"
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 !define MUI_FINISHPAGE_RUN_TEXT "Open KOL Tracker"
 !insertmacro MUI_PAGE_FINISH
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "Close KOL Tracker before continuing. Uninstall removes the app and shortcuts. Your settings, saved posts and Instagram login data stay in your Windows profile."
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "Close KOL Tracker before continuing. Uninstall removes the app and shortcuts. Your settings, saved posts and browser sessions stay in your Windows profile."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
@@ -57,7 +58,7 @@ Section "KOL Tracker"
     CreateShortCut "$SMPROGRAMS\KOL Tracker\Getting started.lnk" "$INSTDIR\Getting started.txt"
     CreateShortCut "$DESKTOP\KOL Tracker.lnk" "$INSTDIR\KOL Tracker.exe"
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "KOL Tracker"
-    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "1.0.0"
+    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "${APP_VERSION}"
     WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\KOL Tracker.exe"
     WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

@@ -1,4 +1,4 @@
-"""IG Brand Mention Tracker — Dark Analytics Desktop Application."""
+"""KOL Tracker for Instagram and Facebook."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -17,15 +17,18 @@ import customtkinter as ctk
 import pandas as pd
 from PIL import Image
 
-from excel_handler import AmbiguousColumnError, load_excel, save_results
+from excel_handler import AmbiguousColumnError, load_excel, save_creator_template, save_results
 from brand_manager import BrandManager
 from brand_rules import DEFAULT_KEYWORDS, load_settings, save_settings
-from reporting import valid_instagram_url
+from reporting import account_key, write_facebook_cache
+from social_urls import valid_social_url
+from facebook_scraper import FacebookScraper
 from scan_report import LIVE, OFFLINE, Report, Rules, input_rows, prepare_batch, rule_version, saved_report
 from scraper import IgScraper
 from ui_dialogs import ColumnMapperModal, DateRangePicker, SessionExpiredModal
 from ui_theme import (
     ACCENT_AMBER,
+    ACCENT_AMBER_SOFT,
     ACCENT_BLUE,
     ACCENT_CYAN,
     ACCENT_CYAN_SOFT,
@@ -36,7 +39,6 @@ from ui_theme import (
     ACCENT_ROSE,
     ACCENT_ROSE_HOVER,
     ACCENT_ROSE_SOFT,
-    BORDER_INSTAGRAM,
     BORDER_STRONG,
     BORDER_SUBTLE,
     MONO_FONT,
@@ -52,6 +54,7 @@ from ui_theme import (
     UI_FONT,
     brand_color,
     compute_kpis,
+    facebook_scan_feedback,
     filter_audit_rows,
     filter_mentions,
     format_compact,
@@ -59,9 +62,14 @@ from ui_theme import (
     summarize_brand_matrix,
 )
 
+IG, FB = "Instagram", "Facebook"
+NETWORKS = (IG, FB)
+NETWORK_COLORS = {IG: (ACCENT_IG_PINK, ACCENT_IG_PINK_HOVER), FB: ("#2464D2", "#1D52B2")}
+
 VIEW_DETAILED = "Detailed Log"
 VIEW_SUMMARY = "Summary Matrix"
 VIEW_AUDIT = "Scan Audit"
+COFFEE_URL = "https://buymeacoffee.com/nsedie"
 
 
 def _default_base_dir() -> Path:
@@ -125,16 +133,17 @@ def _extract_column_samples(path: str, columns: list[str]) -> dict[str, str]:
 
 
 class App(ctk.CTk):
-    """Dark-mode analytics desktop app for Instagram brand mention tracking."""
+    """Track Instagram and Facebook in one report with separate browser profiles."""
 
     def __init__(self, check_session_on_start: bool = True, *, base_dir=None):
         super().__init__(fg_color=SURFACE_CANVAS)
-        self.title("IG Brand Mention Tracker")
+        self.title("KOL Tracker · Instagram and Facebook")
         # Leave room for the title bar and taskbar on high-DPI laptop displays.
         scale = self._get_window_scaling()
         width = min(1400, int(self.winfo_vrootwidth() / scale) - 24)
         height = min(880, int(self.winfo_vrootheight() / scale) - 90)
         self.compact_layout = height < 700
+        self.narrow_layout = width < 1060
         self.geometry(f"{width}x{height}+{round(12 * scale)}+{round(8 * scale)}")
         self.minsize(min(1160, width), min(740, height))
         ctk.set_appearance_mode("dark")
@@ -164,19 +173,21 @@ class App(ctk.CTk):
         self.original_df = None
         self.input_meta: dict | None = None
         self.original_path: str | None = None
-        self.logged_username: str | None = None
+        self.sessions = {network: None for network in NETWORKS}
+        self.login_pending = None
+        self.pending_auto_resume = False
+        self.session_widgets = {}
+        self.onboard_buttons = {}
 
         self.is_scraping = False
         self.pause_requested = False
-        self.is_logged_in = False
-        self.session_expired_state = False
-        self.pending_auto_resume = False
         self.terminal_expanded = True
         self.elapsed_seconds = 0.0
         self.scan_started_at: float | None = None
 
         self.active_view = VIEW_DETAILED
         self.search_var = ctk.StringVar(value="")
+        self.network_filter_var = ctk.StringVar(value="All platforms")
         self.brand_filter_var = ctk.StringVar(value="All Brands")
         self.account_filter_var = ctk.StringVar(value="All Accounts")
         self.type_filter_var = ctk.StringVar(value="All Types")
@@ -212,6 +223,15 @@ class App(ctk.CTk):
         if self._date_save_timer is not None:
             self._remember_date_range()
         super().destroy()
+
+    @property
+    def is_logged_in(self):
+        """Legacy Instagram session flag for single-platform callers."""
+        return bool(self.sessions[IG])
+
+    @is_logged_in.setter
+    def is_logged_in(self, value):
+        self.sessions[IG] = (self.sessions[IG] or IG) if value else None
 
     @property
     def results(self):
@@ -346,7 +366,7 @@ class App(ctk.CTk):
         )
         self.sidebar.grid(row=0, column=0, sticky="nsew", padx=(10, 4), pady=8)
         ctk.CTkFrame(sidebar_shell, width=1, fg_color=BORDER_SUBTLE, corner_radius=0).grid(
-            row=0, column=1, sticky="ns"
+            row=0, column=1, rowspan=2, sticky="ns"
         )
 
         self._build_sidebar_header()
@@ -355,6 +375,13 @@ class App(ctk.CTk):
         self._build_scan_settings_panel()
         self._build_keyword_panel()
         self._build_scan_actions_panel()
+
+        self.coffee_btn = ctk.CTkButton(
+            sidebar_shell, text="☕  Buy me a coffee  ↗", command=self._open_coffee_page,
+            width=168, height=32, corner_radius=8, font=(UI_FONT, 12, "bold"),
+            fg_color="transparent", hover_color=ACCENT_AMBER_SOFT, text_color="#FFDD00",
+        )
+        self.coffee_btn.grid(row=1, column=0, pady=(0, 8))
 
         main = ctk.CTkFrame(self, fg_color=SURFACE_CANVAS, corner_radius=0)
         main.grid(row=0, column=1, sticky="nsew", padx=12 if self.compact_layout else 22,
@@ -366,6 +393,16 @@ class App(ctk.CTk):
         self._build_filter_toolbar(main)
         self._build_workspace_body(main)
         self._build_terminal_drawer(main)
+
+    def _open_coffee_page(self) -> None:
+        try:
+            if webbrowser.open(COFFEE_URL):
+                return
+        except (OSError, webbrowser.Error):
+            pass
+        messagebox.showwarning(
+            "Buy me a coffee", f"Couldn’t open your browser. You can visit\n{COFFEE_URL}", parent=self
+        )
 
     def _asset_path(self, *parts: str) -> str:
         """Resolve bundled or workspace asset paths cleanly."""
@@ -404,67 +441,39 @@ class App(ctk.CTk):
         titles.pack(side="left", padx=(10, 0), fill="x", expand=True)
         ctk.CTkLabel(
             titles,
-            text="IG Brand Tracker",
+            text="KOL Tracker",
             font=(UI_FONT, 16, "bold"),
             text_color=TEXT_PRIMARY,
             anchor="w",
         ).pack(fill="x")
         ctk.CTkLabel(
             titles,
-            text="KOL Mention Intelligence",
+            text="Instagram  ·  Facebook",
             font=(UI_FONT, 11),
             text_color=TEXT_MUTED,
             anchor="w",
         ).pack(fill="x")
 
     def _build_session_card(self) -> None:
-        """Build `Card / Session Status` reflecting live Instagram auth state."""
-        self.session_card = ctk.CTkFrame(
-            self.sidebar,
-            fg_color=SURFACE_CARD,
-            border_width=1,
-            border_color=BORDER_SUBTLE,
-            corner_radius=10,
-        )
+        self.session_card = ctk.CTkFrame(self.sidebar, fg_color=SURFACE_CARD, border_width=1,
+                                         border_color=BORDER_SUBTLE, corner_radius=10)
         self.session_card.pack(fill="x", padx=4, pady=(0, 10))
-
-        top = ctk.CTkFrame(self.session_card, fg_color="transparent")
-        top.pack(fill="x", padx=12, pady=(10, 8))
-
-        self.session_dot = ctk.CTkLabel(top, text="●", font=(UI_FONT, 11), text_color=ACCENT_ROSE, width=14)
-        self.session_dot.pack(side="left", anchor="n", pady=1)
-
-        info = ctk.CTkFrame(top, fg_color="transparent")
-        info.pack(side="left", fill="x", expand=True, padx=(6, 4))
-        self.login_status = ctk.CTkLabel(
-            info,
-            text="Not Logged In",
-            font=(UI_FONT, 12, "bold"),
-            text_color=TEXT_PRIMARY,
-            anchor="w",
-        )
-        self.login_status.pack(fill="x")
-        self.session_sub = ctk.CTkLabel(
-            info,
-            text="Connect Instagram session",
-            font=(UI_FONT, 11),
-            text_color=TEXT_MUTED,
-            anchor="w",
-        )
-        self.session_sub.pack(fill="x")
-
-        self.login_btn = ctk.CTkButton(
-            self.session_card,
-            text="Login to Instagram",
-            command=self._on_login,
-            fg_color=ACCENT_IG_PINK,
-            hover_color=ACCENT_IG_PINK_HOVER,
-            text_color=TEXT_PRIMARY,
-            font=(UI_FONT, 12, "bold"),
-            height=32,
-            corner_radius=8,
-        )
-        self.login_btn.pack(fill="x", padx=12, pady=(0, 12))
+        for network in NETWORKS:
+            line = ctk.CTkFrame(self.session_card, fg_color="transparent")
+            line.pack(fill="x", padx=12, pady=8)
+            color, hover = NETWORK_COLORS[network]
+            button = ctk.CTkButton(line, text="Sign in", command=lambda n=network: self._on_login(n),
+                                   fg_color=color, hover_color=hover, text_color=TEXT_PRIMARY,
+                                   font=(UI_FONT, 11, "bold"), height=30, width=86, corner_radius=7)
+            button.pack(side="right")
+            ctk.CTkLabel(line, text=network, font=(UI_FONT, 12, "bold"), height=18,
+                         text_color=TEXT_PRIMARY, anchor="w").pack(fill="x")
+            status = ctk.CTkLabel(line, text="Signed out", font=(UI_FONT, 11), height=17,
+                                  text_color=TEXT_SECONDARY, anchor="w")
+            status.pack(fill="x")
+            self.session_widgets[network] = (status, button)
+            if network == IG:
+                ctk.CTkFrame(self.session_card, height=1, fg_color=BORDER_SUBTLE).pack(fill="x", padx=12)
 
     def _build_workbook_card(self) -> None:
         """Build `Card / Source Workbook` with Empty and Loaded feedback."""
@@ -513,12 +522,23 @@ class App(ctk.CTk):
 
         self.upload_count = ctk.CTkLabel(
             self.workbook_card,
-            text="Upload .xlsx or .xls creator list",
+            text="Excel · Instagram or Facebook profiles",
             font=(UI_FONT, 11),
             text_color=TEXT_MUTED,
             anchor="w",
         )
-        self.upload_count.pack(fill="x", padx=12, pady=(2, 10))
+        self.upload_count.pack(fill="x", padx=12, pady=(2, 0))
+        ctk.CTkButton(
+            self.workbook_card, text="Save blank Excel template", height=24,
+            anchor="w", width=160, fg_color="transparent", hover_color=SURFACE_CARD_ELEVATED,
+            font=(UI_FONT, 11), text_color=ACCENT_CYAN, command=self._save_template,
+        ).pack(anchor="w", padx=8, pady=(0, 6))
+        self.scope_menu = ctk.CTkSegmentedButton(
+            self.workbook_card, values=["Both", IG, FB], command=self._choose_scope, height=28,
+            fg_color=SURFACE_SIDEBAR, selected_color="#264D78", selected_hover_color="#305F91",
+            unselected_color=SURFACE_SIDEBAR, unselected_hover_color=SURFACE_CARD_ELEVATED,
+            font=(UI_FONT, 11, "bold"),
+        )
 
     def _build_scan_settings_panel(self) -> None:
         """Build `Panel / Scan Settings` with dates, Scan Speed, and Max Posts."""
@@ -916,11 +936,19 @@ class App(ctk.CTk):
         bottom_row = ctk.CTkFrame(bar, fg_color="transparent")
         bottom_row.pack(fill="x", padx=10, pady=(2, 8))
 
+        self.network_menu = ctk.CTkOptionMenu(
+            top_row, values=["All platforms", IG, FB], variable=self.network_filter_var,
+            width=116, height=28, dynamic_resizing=False, fg_color=SURFACE_SIDEBAR,
+            button_color=SURFACE_CARD_ELEVATED, button_hover_color=BORDER_STRONG,
+            text_color=TEXT_SECONDARY, font=(UI_FONT, 11), command=self._on_network_filter,
+        )
+        self.network_menu.pack(side="right", padx=(6, 0))
+
         self.brand_menu = ctk.CTkOptionMenu(
             bottom_row,
             values=["All Brands"],
             variable=self.brand_filter_var,
-            width=128,
+            width=100 if self.narrow_layout else 122, dynamic_resizing=False,
             height=28,
             fg_color=SURFACE_SIDEBAR,
             button_color=SURFACE_CARD_ELEVATED,
@@ -935,7 +963,7 @@ class App(ctk.CTk):
             bottom_row,
             values=["All Accounts"],
             variable=self.account_filter_var,
-            width=136,
+            width=112 if self.narrow_layout else 136, dynamic_resizing=False,
             height=28,
             fg_color=SURFACE_SIDEBAR,
             button_color=SURFACE_CARD_ELEVATED,
@@ -950,7 +978,7 @@ class App(ctk.CTk):
             bottom_row,
             values=["All Types", "Reel", "Post", "Carousel", "Video"],
             variable=self.type_filter_var,
-            width=108,
+            width=92 if self.narrow_layout else 108,
             height=28,
             fg_color=SURFACE_SIDEBAR,
             button_color=SURFACE_CARD_ELEVATED,
@@ -964,7 +992,7 @@ class App(ctk.CTk):
         ctk.CTkButton(
             bottom_row,
             text="Clear",
-            width=62,
+            width=46 if self.narrow_layout else 62,
             height=28,
             fg_color="transparent",
             hover_color=SURFACE_CARD_ELEVATED,
@@ -997,8 +1025,10 @@ class App(ctk.CTk):
     def _reset_filters(self) -> None:
         """Reset table search, facet dropdowns, and Matches-only toggle."""
         self.search_var.set("")
+        self.network_filter_var.set("All platforms")
         self.brand_filter_var.set("All Brands")
         self.account_filter_var.set("All Accounts")
+        self._refresh_filter_options()
         self.type_filter_var.set("All Types")
         self.matches_only_var.set(False)
         self._refresh_table()
@@ -1023,13 +1053,13 @@ class App(ctk.CTk):
 
         ctk.CTkLabel(
             inner,
-            text="Ready to Extract Instagram Brand Mentions",
+            text="Track brand mentions across platforms",
             font=(UI_FONT, 20, "bold"),
             text_color=TEXT_PRIMARY,
         ).pack(pady=(0, 6))
         ctk.CTkLabel(
             inner,
-            text="Upload a creator workbook to review saved posts. Connect Instagram for a live scan.",
+            text="Start with an Excel list of Instagram profiles, Facebook Pages or both.",
             font=(UI_FONT, 12),
             text_color=TEXT_SECONDARY,
         ).pack(pady=(0, 20))
@@ -1039,9 +1069,9 @@ class App(ctk.CTk):
         steps_grid.grid_columnconfigure((0, 1, 2), weight=1, uniform="steps")
 
         step_items = [
-            ("1. Connect Instagram", "Log in once to save your session."),
-            ("2. Upload Creator Excel", "Choose a list of Instagram profiles."),
-            ("3. Configure & Start Scan", "Pick dates, brands and terms to exclude."),
+            ("1. Upload Excel", "Use a profile link per row or separate Instagram and Facebook columns."),
+            ("2. Sign in", "Connect the platforms you want to scan. Saved posts work offline."),
+            ("3. Run a scan", "Choose dates and keywords, then export results to Excel."),
         ]
         for idx, (heading, desc) in enumerate(step_items):
             box = ctk.CTkFrame(
@@ -1073,8 +1103,8 @@ class App(ctk.CTk):
         ctas.pack()
         ctk.CTkButton(
             ctas,
-            text="Upload Excel (.xlsx)",
-            width=156,
+            text="Upload Excel",
+            width=125 if self.narrow_layout else 156,
             height=36,
             fg_color=SURFACE_CARD_ELEVATED,
             hover_color=BORDER_STRONG,
@@ -1084,18 +1114,15 @@ class App(ctk.CTk):
             font=(UI_FONT, 12, "bold"),
             command=self._on_upload,
         ).pack(side="left", padx=6)
-        self.onboard_login_btn = ctk.CTkButton(
-            ctas,
-            text="Login to Instagram",
-            width=156,
-            height=36,
-            fg_color=ACCENT_IG_PINK,
-            hover_color=ACCENT_IG_PINK_HOVER,
-            text_color=TEXT_PRIMARY,
-            font=(UI_FONT, 12, "bold"),
-            command=self._on_login,
-        )
-        self.onboard_login_btn.pack(side="left", padx=6)
+        for network in NETWORKS:
+            color, hover = NETWORK_COLORS[network]
+            button = ctk.CTkButton(
+                ctas, text=f"Sign in to {network}", width=135 if self.narrow_layout else 156, height=36, fg_color=color,
+                hover_color=hover, text_color=TEXT_PRIMARY, font=(UI_FONT, 12, "bold"),
+                command=lambda n=network: self._on_login(n),
+            )
+            button.pack(side="left", padx=6)
+            self.onboard_buttons[network] = button
 
         # Data table card (`Detailed Log` / `Summary Matrix` / `Scan Audit`)
         self.table_card = ctk.CTkFrame(
@@ -1117,7 +1144,7 @@ class App(ctk.CTk):
             text_color=TEXT_MUTED,
             anchor="w",
         )
-        self.table_status_label.pack(side="left")
+        self.table_status_label.pack(side="top" if self.narrow_layout else "left", anchor="w")
 
         def action(label, command):
             button = ctk.CTkButton(
@@ -1342,6 +1369,11 @@ class App(ctk.CTk):
         preview = message if len(message) <= 68 else f"{message[:65]}..."
         self.terminal_summary_label.configure(text=preview)
 
+    def _on_network_filter(self, _network):
+        self.account_filter_var.set("All Accounts")
+        self._refresh_filter_options()
+        self._refresh_table()
+
     def _refresh_filter_options(self) -> None:
         """Synchronize Brand and Account filter menus with current workspace state."""
         brands = ["All Brands", *self._report_names()]
@@ -1349,8 +1381,13 @@ class App(ctk.CTk):
         if self.brand_filter_var.get() not in brands:
             self.brand_filter_var.set("All Brands")
 
-        usernames = list(dict.fromkeys(f"@{a['username']}" for a in self.accounts if a.get("username")))
-        account_opts = ["All Accounts", *usernames]
+        platform = self.network_filter_var.get()
+        account_opts = ["All Accounts"]
+        for item in self.accounts:
+            network = item.get("platform", IG)
+            if item.get("username") and platform in ("All platforms", network):
+                prefix = "FB · " if network == FB else "@"
+                account_opts.append(prefix + item["username"])
         self.account_menu.configure(values=account_opts)
         if self.account_filter_var.get() not in account_opts:
             self.account_filter_var.set("All Accounts")
@@ -1371,13 +1408,18 @@ class App(ctk.CTk):
             observations=self.report.observations if self.report.rules else None,
         )
         offline = self.report.mode == OFFLINE
+        facebook = kpis["facebook_feedback"]
         self.kpi_widgets["accounts"]["heading"].configure(
-            text="ACCOUNTS WITH DATA" if offline else "ACCOUNTS SCANNED"
+            text="ACCOUNTS WITH DATA" if offline else ("ACCOUNTS CHECKED" if facebook.issues else "ACCOUNTS SCANNED")
         )
         self.kpi_widgets["accounts"]["value"].configure(text=kpis["accounts_value"])
-        self.kpi_widgets["accounts"]["sub"].configure(text=kpis["accounts_sub"])
-        if self.kpi_widgets["accounts"]["bar"] is not None:
-            self.kpi_widgets["accounts"]["bar"].set(kpis["progress"])
+        self.kpi_widgets["accounts"]["sub"].configure(
+            text=kpis["accounts_sub"], text_color=ACCENT_AMBER if facebook.issues else TEXT_MUTED
+        )
+        bar = self.kpi_widgets["accounts"]["bar"]
+        if bar is not None:
+            bar.configure(progress_color=ACCENT_AMBER if facebook.issues else ACCENT_EMERALD)
+            bar.set(kpis["progress"])
 
         rate = kpis["hit_rate"]
         rate_text = "Hit rate unavailable" if rate is None else f"{rate:.1f}% hit rate"
@@ -1388,8 +1430,10 @@ class App(ctk.CTk):
         self.kpi_widgets["runtime"]["value"].configure(text="Offline" if offline else kpis["runtime_value"])
         self.kpi_widgets["runtime"]["sub"].configure(text="Saved posts" if offline else kpis["runtime_sub"])
         if not self.report.rules:
-            self.report_label.configure(text="Choose dates, then start a scan or reanalyse saved posts without logging in.",
-                                        text_color=TEXT_SECONDARY)
+            missing = self._missing_sessions()
+            tip = ("Sign in to " + " and ".join(missing) + " for a live scan. Saved posts work offline."
+                   if missing else "Choose dates, then start a scan or reanalyse saved posts.")
+            self.report_label.configure(text=tip, text_color=ACCENT_AMBER if missing else TEXT_SECONDARY)
             return
         pending = self.report.rules.version != rule_version(self.config)
         scope = f"{self.report.mode}  ·  {self.report.start} to {self.report.end}  ·  Rules {self.report.rules.version}"
@@ -1401,15 +1445,19 @@ class App(ctk.CTk):
             scope += f"  ·  Usable data for {usable}/{len(self.accounts)} accounts, {count} posts. See Scan Audit."
         metrics = kpis["global_summary"]
         info = (f"Global matched views {format_compact(kpis['total_views'])}  ·  "
-                f"Likes + comments {format_compact(kpis['total_engagement'])}  ·  "
+                f"Likes or reactions + comments {format_compact(kpis['total_engagement'])}  ·  "
                 "Shared posts count once globally and once per creator.")
+        if not offline and not facebook.notice and any(a.get("platform") == FB for a in self.accounts):
+            scope += "  ·  Facebook covers visible feed posts only."
         if metrics.get("metric_note"):
             info += "  " + metrics["metric_note"]
         lines = [scope, info]
+        if facebook.notice:
+            lines.insert(0 if facebook.issues else 1, facebook.notice)
         if self._comparison:
             lines.append(self._comparison)
         self.report_label.configure(text="\n".join(lines),
-                                    text_color=ACCENT_AMBER if offline or pending else TEXT_SECONDARY)
+                                    text_color=ACCENT_AMBER if offline or pending or facebook.issues else TEXT_SECONDARY)
 
     def _refresh_workspace(self):
         self._refresh_filter_options()
@@ -1447,6 +1495,7 @@ class App(ctk.CTk):
         """Render the active table tab using live filters and alternating row tags."""
         self.tree.delete(*self.tree.get_children())
 
+        network = self.network_filter_var.get()
         search = self.search_var.get()
         brand = self.brand_filter_var.get()
         account = self.account_filter_var.get()
@@ -1457,6 +1506,7 @@ class App(ctk.CTk):
         self._detail_rows = []
         if self.active_view == VIEW_DETAILED:
             self._configure_tree_columns([
+                ("platform", "PLATFORM", 92, False, "w"),
                 ("account", "ACCOUNT", 130, False, "w"),
                 ("brand", "BRAND", 110, False, "w"),
                 ("matched_terms", "MATCHED KEYWORDS", 160, False, "w"),
@@ -1465,15 +1515,16 @@ class App(ctk.CTk):
                 ("review_flag", "REVIEW FLAG", 170, False, "w"),
                 ("type", "TYPE", 84, False, "center"),
                 ("date", "DATE", 92, False, "center"),
-                ("likes", "LIKES", 72, False, "e"),
+                ("likes", "LIKES / REACTIONS", 140, False, "e"),
                 ("comments", "COMMENTS", 96, False, "e"),
                 ("views", "VIEWS", 84, False, "e"),
                 ("followers", "FOLLOWERS", 86, False, "e"),
                 ("reposts", "REPOSTS", 80, False, "e"),
+                ("shares", "SHARES", 76, False, "e"),
                 ("caption", "CAPTION PREVIEW", 260, True, "w"),
                 ("url", "POST URL", 210, True, "w"),
             ])
-            rows = filter_mentions(self.results, search=search, brand=brand, account=account, post_type=post_type)
+            rows = filter_mentions(self.results, search=search, brand=brand, account=account, post_type=post_type, network=network)
             self._detail_rows = rows
             for idx, r in enumerate(rows):
                 caption_preview = " ".join(str(r.get("caption") or "").split())[:130]
@@ -1483,6 +1534,7 @@ class App(ctk.CTk):
                     "end",
                     tags=(tag,),
                     values=(
+                        r.get("platform", IG),
                         r.get("account"),
                         r.get("brand"),
                         r.get("matched_terms"),
@@ -1496,6 +1548,7 @@ class App(ctk.CTk):
                         format_compact(r.get("views")),
                         format_compact(r.get("followers")),
                         format_compact(r.get("reposts")),
+                        format_compact(r.get("shares")),
                         caption_preview,
                         r.get("post_url"),
                     ),
@@ -1505,8 +1558,9 @@ class App(ctk.CTk):
         elif self.active_view == VIEW_SUMMARY:
             keywords = self._report_names()
             cols = [
+                ("platform", "PLATFORM", 92, False, "w"),
                 ("account", "ACCOUNT", 140, True, "w"),
-                ("username", "IG USERNAME", 115, False, "w"),
+                ("username", "USERNAME / ID", 115, False, "w"),
             ]
             for idx, kw in enumerate(keywords):
                 cols.append((f"kw_{idx}", kw, max(65, min(200, len(kw) * 9 + 20)), False, "e"))
@@ -1519,7 +1573,7 @@ class App(ctk.CTk):
             ])
             self._configure_tree_columns(cols)
             rows = summarize_brand_matrix(
-                self.results, self.scan_log, keywords, search=search, account=account, matches_only=matches_only
+                self.results, self.scan_log, keywords, search=search, account=account, matches_only=matches_only, network=network
             )
             for idx, r in enumerate(rows):
                 tag = "even" if idx % 2 == 0 else "odd"
@@ -1529,8 +1583,9 @@ class App(ctk.CTk):
                     "end",
                     tags=(tag,),
                     values=(
+                        r.get("platform", IG),
                         r["account"],
-                        f"@{r['username']}",
+                        r["username"] if r.get("platform") == FB else f"@{r['username']}",
                         *kw_vals,
                         r["total_mentions"],
                         r["unique_matched_posts"],
@@ -1543,8 +1598,9 @@ class App(ctk.CTk):
 
         else:
             self._configure_tree_columns([
+                ("platform", "PLATFORM", 92, False, "w"),
                 ("account", "ACCOUNT NAME / INPUT", 170, True, "w"),
-                ("username", "IG USERNAME", 120, False, "w"),
+                ("username", "USERNAME / ID", 120, False, "w"),
                 ("status", "STATUS", 185, False, "w"),
                 ("posts", "POSTS SCANNED", 105, False, "e"),
                 ("matches", "MENTIONS", 88, False, "e"),
@@ -1552,12 +1608,12 @@ class App(ctk.CTk):
                 ("error", "DETAILS / ERRORS", 260, True, "w"),
                 ("url", "ACCOUNT URL", 210, True, "w"),
             ])
-            rows = filter_audit_rows(self.scan_log, search=search, account=account, matches_only=matches_only)
+            rows = filter_audit_rows(self.scan_log, search=search, account=account, matches_only=matches_only, network=network)
             for r in rows:
                 status = str(r.get("status") or "")
                 if status.startswith("SUCCESS"):
                     tag = "audit_success"
-                elif status.startswith("SKIPPED") or "Paused" in status:
+                elif status.startswith(("SKIPPED", "PARTIAL")) or "Paused" in status:
                     tag = "audit_warn"
                 elif status.startswith("FAILED"):
                     tag = "audit_error"
@@ -1569,8 +1625,9 @@ class App(ctk.CTk):
                     "end",
                     tags=(tag,),
                     values=(
+                        r.get("platform") or "—",
                         r.get("account_label") or r.get("input") or "—",
-                        f"@{uname}" if uname else "—",
+                        (uname if r.get("platform") == FB else f"@{uname}") if uname else "—",
                         status,
                         r.get("posts_scanned", 0),
                         r.get("matches", 0),
@@ -1590,7 +1647,7 @@ class App(ctk.CTk):
             return
         row = self._detail_rows[self.tree.index(selection[0])]
         window = ctk.CTkToplevel(self, fg_color=SURFACE_CANVAS)
-        window.title(f"{row['brand']} · {row['account']} · {row['post_id']}")
+        window.title(f"{row['platform']} · {row['brand']} · {row['account']} · {row['post_id']}")
         window.transient(self)
         window.geometry(f"{min(640, int(self.winfo_width()/self._get_window_scaling())-32)}x"
                         f"{min(400, int(self.winfo_height()/self._get_window_scaling())-48)}")
@@ -1607,7 +1664,7 @@ class App(ctk.CTk):
         selected = self.tree.selection()
         if selected and self.active_view != VIEW_SUMMARY:
             url = self.tree.set(selected[0], "url")
-            if valid_instagram_url(url):
+            if valid_social_url(url):
                 webbrowser.open(url)
 
     def _has_pending_accounts(self) -> bool:
@@ -1621,52 +1678,32 @@ class App(ctk.CTk):
         """Return True if scanning already started on some rows while others remain pending."""
         return bool(self.report.rules and self._has_pending_accounts())
 
-    def _sync_session_card(self, state: str, username: str | None = None) -> None:
-        """Update `Card / Session Status` styling for Disconnected/Connected/Expired."""
-        self.session_expired_state = state == "expired"
-        if state == "connected" and username:
-            self.logged_username = username
-            self.session_card.configure(border_color=BORDER_SUBTLE)
-            self.session_dot.configure(text_color=ACCENT_EMERALD)
-            self.login_status.configure(text=f"@{username}", text_color=TEXT_PRIMARY)
-            self.session_sub.configure(text="Instagram session active", text_color=ACCENT_EMERALD)
-            self.login_btn.configure(
-                text="Switch / Re-login",
-                fg_color=SURFACE_CARD_ELEVATED,
-                hover_color=BORDER_STRONG,
-                state="normal",
-            )
-            self.onboard_login_btn.configure(
-                text=f"✓ @{username}", fg_color=ACCENT_EMERALD, hover_color=ACCENT_EMERALD_HOVER, state="normal"
-            )
+    def _missing_sessions(self):
+        needed = {r.get("platform", IG) for r in self.scan_log
+                  if r.get("username") and str(r.get("status", "")).startswith("PENDING")}
+        return [n for n in NETWORKS if n in needed and not self.sessions[n]]
+
+    def _sync_session_card(self, network, state, username=None):
+        status, button = self.session_widgets[network]
+        connected = state == "connected"
+        self.sessions[network] = (username or network) if connected else None
+        if connected:
+            text = f"@{username}" if username and username != network else "Connected"
+            color = ACCENT_EMERALD
         elif state == "expired":
-            self.session_card.configure(border_color=BORDER_INSTAGRAM)
-            self.session_dot.configure(text_color=ACCENT_ROSE)
-            self.login_status.configure(text="Session Expired", text_color=ACCENT_ROSE)
-            self.session_sub.configure(text="Re-login to resume scan", text_color=TEXT_SECONDARY)
-            self.login_btn.configure(
-                text="Re-login to Instagram",
-                fg_color=ACCENT_IG_PINK,
-                hover_color=ACCENT_IG_PINK_HOVER,
-                state="normal",
-            )
-            self.onboard_login_btn.configure(
-                text="Login to Instagram", fg_color=ACCENT_IG_PINK, hover_color=ACCENT_IG_PINK_HOVER, state="normal"
-            )
+            text, color = "Session expired", ACCENT_ROSE
+        elif state == "opening":
+            text, color = "Sign in using Chrome", ACCENT_AMBER
         else:
-            self.session_card.configure(border_color=BORDER_SUBTLE)
-            self.session_dot.configure(text_color=ACCENT_ROSE)
-            self.login_status.configure(text="Not Logged In", text_color=TEXT_PRIMARY)
-            self.session_sub.configure(text="Connect Instagram session", text_color=TEXT_MUTED)
-            self.login_btn.configure(
-                text="Login to Instagram",
-                fg_color=ACCENT_IG_PINK,
-                hover_color=ACCENT_IG_PINK_HOVER,
-                state="normal",
-            )
-            self.onboard_login_btn.configure(
-                text="Login to Instagram", fg_color=ACCENT_IG_PINK, hover_color=ACCENT_IG_PINK_HOVER, state="normal"
-            )
+            text, color = "Signed out", TEXT_SECONDARY
+        status.configure(text=text, text_color=color)
+        bg, hover = NETWORK_COLORS[network]
+        button.configure(text="Re-login" if connected else "Sign in",
+                         fg_color=SURFACE_CARD_ELEVATED if connected else bg,
+                         hover_color=BORDER_STRONG if connected else hover)
+        self.onboard_buttons[network].configure(
+            text=f"✓ {network} connected" if connected else f"Sign in to {network}",
+            fg_color=ACCENT_EMERALD if connected else bg, hover_color=ACCENT_EMERALD_HOVER if connected else hover)
 
     def _sync_action_controls(self) -> None:
         """Synchronize sidebar Start/Stop, Pause/Resume, Upload, and Export button states."""
@@ -1697,7 +1734,13 @@ class App(ctk.CTk):
             self.return_btn.configure(state=state)
         else:
             self.return_btn.pack_forget()
-        ready_to_scan = (self.is_logged_in and bool(self.accounts) and self._has_pending_accounts()
+        self.scope_menu.configure(state="disabled" if self._busy() or self.report.rules or self.login_pending else "normal")
+        for network in NETWORKS:
+            login_state = "disabled" if self.login_pending or self._busy() else "normal"
+            self.session_widgets[network][1].configure(state=login_state)
+            self.onboard_buttons[network].configure(state=login_state)
+        missing = self._missing_sessions()
+        ready_to_scan = (not self.login_pending and not missing and self._has_pending_accounts()
                          and not offline and not self.local_busy and not self.migration_notes)
         has_exportable = bool(not self._busy() and self.original_df is not None and self.original_path
                               and self.report.rules and (self.results or any(
@@ -1741,15 +1784,15 @@ class App(ctk.CTk):
             elif ready_to_scan:
                 self.start_btn.configure(
                     text="Start Scan",
-                    fg_color=ACCENT_IG_PINK,
-                    hover_color=ACCENT_IG_PINK_HOVER,
+                    fg_color=NETWORK_COLORS[self.accounts[0].get("platform", IG)][0],
+                    hover_color=NETWORK_COLORS[self.accounts[0].get("platform", IG)][1],
                     text_color=TEXT_PRIMARY,
                     state="normal",
                 )
                 self.resume_btn.configure(state="disabled", text_color=TEXT_MUTED)
             else:
                 self.start_btn.configure(
-                    text="Start Scan",
+                    text=("Sign in to " + " and ".join(missing)) if missing and not offline else "Start Scan",
                     fg_color=SURFACE_CARD_ELEVATED,
                     hover_color=SURFACE_CARD_ELEVATED,
                     text_color=TEXT_MUTED,
@@ -1774,57 +1817,105 @@ class App(ctk.CTk):
                 text_color=TEXT_MUTED,
             )
 
-    def _on_login(self, auto_resume: bool = False) -> None:
-        """Launch interactive Playwright login flow on a background thread."""
+    def _session_path(self, network):
+        if network == IG:
+            return self.session_dir
+        if network == FB:
+            return os.path.join(self.base_dir, "facebook_user_data")
+        raise ValueError("Unsupported platform")
+
+    def _collector(self, network, *, headless):
+        cls = {IG: IgScraper, FB: FacebookScraper}[network]
+        return cls(self._session_path(network), self.config, headless=headless,
+                   on_log=lambda msg: self.queue.put(("LOG", f"{network} · {msg}")))
+
+    def _on_login(self, network=IG, auto_resume=False):
+        """Ask the user to sign in in a browser profile dedicated to this service."""
+        if self.login_pending or self._busy():
+            return
+        self.login_pending = network
         self.pending_auto_resume = auto_resume
-        self.login_btn.configure(state="disabled", text="Opening browser…")
-        self.onboard_login_btn.configure(state="disabled")
-        self.session_sub.configure(text="Complete login in Chrome window", text_color=ACCENT_AMBER)
+        self._sync_session_card(network, "opening")
+        self._sync_action_controls()
 
         def worker():
-            scraper = None
-            self.browser_lock.acquire()
-            try:
-                scraper = IgScraper(self.session_dir, self.config, headless=False, on_log=lambda x: self.queue.put(("LOG", x)))
-                scraper.launch()
-                page = scraper.open_login_page()
-                self.queue.put(("LOG", "Browser opened. Complete Instagram login in the browser window."))
-                username = scraper.wait_for_login(page)
-                self.queue.put(("LOGIN_SUCCESS", username))
-            except Exception as e:
-                self.queue.put(("LOG", f"Login error: {e}"))
-                self.queue.put(("LOGIN_FAILED",))
-            finally:
-                if scraper:
-                    try:
+            with self.browser_lock:
+                scraper = None
+                try:
+                    scraper = self._collector(network, headless=False)
+                    scraper.launch()
+                    page = scraper.open_login_page()
+                    self.queue.put(("LOG", f"Complete {network} login in the Chrome window."))
+                    username = scraper.wait_for_login(page)
+                    if not username:
+                        raise ValueError("No active session found.")
+                    self.queue.put(("LOGIN_SUCCESS", network, username))
+                except Exception as exc:
+                    self.queue.put(("LOG", f"{network} login did not finish ({type(exc).__name__}). "
+                                    "Check Chrome and try again.", "ERR"))
+                    self.queue.put(("LOGIN_FAILED", network))
+                finally:
+                    if scraper:
                         scraper.close()
-                    except Exception:
-                        pass
-                self.browser_lock.release()
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _check_saved_session(self) -> None:
-        """Check silently whether saved Playwright session cookies remain valid."""
+    def _check_saved_session(self):
+        """Only check existing profiles. A new Facebook user never needs an Instagram login."""
         def worker():
-            scraper = None
-            self.browser_lock.acquire()
-            try:
-                scraper = IgScraper(self.session_dir, self.config, headless=True)
-                scraper.launch()
-                logged_in, username = scraper.check_login()
-                self.queue.put(("SESSION_CHECK", logged_in, username))
-            except Exception as e:
-                self.queue.put(("LOG", f"Could not check saved session: {e}"))
-            finally:
-                if scraper:
+            for network in NETWORKS:
+                if not os.path.isdir(self._session_path(network)):
+                    continue
+                with self.browser_lock:
+                    if self.login_pending == network or self.is_scraping or self.sessions[network]:
+                        continue
+                    scraper = None
                     try:
-                        scraper.close()
-                    except Exception:
-                        pass
-                self.browser_lock.release()
+                        scraper = self._collector(network, headless=True)
+                        scraper.launch()
+                        logged_in, username = scraper.check_login()
+                        if logged_in:
+                            self.queue.put(("SESSION_CHECK", network, username))
+                    except Exception as exc:
+                        self.queue.put(("LOG", f"Could not check {network} session ({type(exc).__name__}).", "WARN"))
+                    finally:
+                        if scraper:
+                            scraper.close()
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _selected_inputs(self):
+        network = self.scope_menu.get()
+        return [r for r in self.input_meta["audit"] if network == "Both" or r.get("platform", IG) == network]
+
+    def _choose_scope(self, _choice):
+        """Select which accounts to collect. The toolbar filter only controls visibility."""
+        if not self.input_meta or self._busy() or self.report.rules:
+            return
+        rows = input_rows(self._selected_inputs())
+        self.accounts = [r for r in rows if r.get("username") and not r.get("duplicate")]
+        self.report = Report(rows)
+        counts = {n: sum(r.get("platform", IG) == n for r in self.accounts) for n in NETWORKS}
+        skipped = len(rows) - len(self.accounts)
+        summary = f"{counts[IG]} Instagram · {counts[FB]} Facebook · {skipped} skipped"
+        self.upload_count.configure(text=summary, text_color=TEXT_SECONDARY)
+        self._reset_filters()
+        self._refresh_workspace()
+        self._log(f"{summary}. Source columns: {self.input_meta['account_column']}.")
+        if skipped:
+            self.view_tabs.set(VIEW_AUDIT)
+            self._on_view_change(VIEW_AUDIT)
+
+    def _save_template(self):
+        path = filedialog.asksaveasfilename(
+            title="Save a blank creator workbook", initialfile="KOL_Creators.xlsx",
+            defaultextension=".xlsx", filetypes=[("Excel workbook", "*.xlsx")])
+        if path:
+            try:
+                save_creator_template(path)
+                self._log("Template saved. Fill in the Creators sheet, then choose Upload Excel.")
+            except OSError as exc:
+                messagebox.showerror("Cannot save template", str(exc), parent=self)
 
     def _on_upload(self) -> None:
         """Open file dialog, load creator Excel sheet, and show dark modal on ambiguity."""
@@ -1844,30 +1935,22 @@ class App(ctk.CTk):
                     return
                 _, df, meta = load_excel(path, modal.result)
 
-            rows = input_rows(meta["audit"])
-            self.accounts = [row for row in rows if row.get("username") and not row.get("duplicate")]
             self.original_df, self.input_meta, self.original_path = df, meta, path
-            self.report = Report(rows)
+            self.report = Report([])
             self._live_report = None
             self._comparison = ""
             self.elapsed_seconds = 0.0
             self.scan_started_at = None
             self.pending_auto_resume = False
-
-            skipped_fb = meta["skipped_facebook"]
-            skipped_other = meta["skipped_non_ig"]
             self.file_label.configure(text=os.path.basename(path))
-            self.upload_count.configure(
-                text=f"{len(self.accounts)} IG · col: {meta['account_column']} · {skipped_fb} FB · {skipped_other} skipped",
-                text_color=TEXT_SECONDARY,
-            )
             self.upload_btn.configure(text="Replace")
-
-            self._refresh_workspace()
-            duplicates = sum(bool(r.get("duplicate")) for r in rows)
-            self._log(f"Loaded {len(self.accounts)} distinct Instagram accounts from {meta['account_column']}. "
-                      f"Skipped {duplicates} duplicate, {skipped_fb} Facebook and {skipped_other} other rows.",
-                      level="INFO")
+            networks = {r.get("platform", IG) for r in meta["audit"] if r.get("username")}
+            self.scope_menu.set("Both")
+            if len(networks) > 1:
+                self.scope_menu.pack(fill="x", padx=12, pady=(0, 10))
+            else:
+                self.scope_menu.pack_forget()
+            self._choose_scope("Both")
         except Exception as e:
             self._log(f"Excel input error: {e}", level="ERR")
             messagebox.showerror("Excel Input", str(e))
@@ -1974,11 +2057,14 @@ class App(ctk.CTk):
         """Validate preconditions and start/resume background scraping."""
         if self._busy() or self.report.mode != LIVE or self.migration_notes:
             return
-        if not self.is_logged_in:
-            messagebox.showwarning("Login required", "Please login to Instagram first.")
+        if self.login_pending:
+            return
+        missing = self._missing_sessions()
+        if missing:
+            messagebox.showwarning("Login required", "Sign in to " + " and ".join(missing) + " before scanning.")
             return
         if not self.accounts:
-            messagebox.showwarning("Accounts required", "Upload an Excel file with Instagram profiles first.")
+            messagebox.showwarning("Accounts required", "Upload a workbook with Instagram or Facebook profiles first.")
             return
         if not self._has_pending_accounts():
             messagebox.showinfo("Scan complete", "All eligible accounts in this workbook are already processed.")
@@ -2034,7 +2120,7 @@ class App(ctk.CTk):
             messagebox.showerror("Review settings", str(exc), parent=self)
             return
         self._remember_date_range()
-        args = (Path(self.session_dir) / "scan_cache", self.input_meta["audit"], start, end, rules)
+        args = (Path(self.session_dir) / "scan_cache", self._selected_inputs(), start, end, rules)
         self._start_local_job(saved_report, args, reapply=False)
 
     def _start_local_job(self, operation, args, *, reapply):
@@ -2102,65 +2188,105 @@ class App(ctk.CTk):
             self.scan_started_at = None
 
     def _scan_worker(self, start, end, rules, pending, previous, total, speed, max_posts) -> None:
-        """Collect once per creator using the original browser and pacing settings."""
-        scraper = None
-        self.browser_lock.acquire()
+        """Run one browser at a time. The report retains the original workbook row order."""
         delays = {"Fast": (1.0, 2.0), "Balanced": (2.0, 4.0), "Safe": (4.0, 7.0)}
         lo, hi = delays.get(speed, delays["Balanced"])
-        try:
-            scraper = IgScraper(self.session_dir, self.config, headless=True, on_log=lambda x: self.queue.put(("LOG", x)))
-            scraper.launch()
-            logged_in, username = scraper.check_login()
-            if not logged_in:
-                self.queue.put(("LOGIN_EXPIRED",))
-                return
-            self.queue.put(("LOG", f"Session active for @{username}"))
-            for index, item in enumerate(pending, start=total - len(pending) + 1):
-                if not self.is_scraping:
-                    self.queue.put(("PAUSED",))
-                    return
-                name = item["username"]
-                self.queue.put(("LOG", f"Scanning @{name} ({index}/{total})"))
-                scanned = scraper.scan_profile(
-                    name, start, end, lo, hi,
-                    should_stop=lambda: not self.is_scraping,
-                    already_seen=set(item.get("seen_shortcodes", [])),
-                    old_nonpinned_start=item.get("old_nonpinned_count", 0),
-                    max_posts=max_posts,
-                )
-                batch = prepare_batch(item, scanned, previous.get(name, []), rules,
-                                      Path(self.session_dir) / "scan_cache")
-                self.queue.put(("BATCH", batch))
-                if scanned.get("status") == "PAUSED":
-                    self.queue.put(("PAUSED",))
-                    return
-                if scanned.get("status") == "FAILED - Login Expired":
-                    self.queue.put(("LOGIN_EXPIRED",))
-                    return
-                time.sleep(random.uniform(lo, hi))
-            self.queue.put(("DONE",))
-        except Exception as exc:
-            self.queue.put(("LOG", f"Scan worker error: {exc}", "ERR"))
-            self.queue.put(("PAUSED",))
-        finally:
-            if scraper:
+        cache = Path(self.session_dir) / "scan_cache"
+        index = total - len(pending)
+        with self.browser_lock:
+            for network in NETWORKS:
+                group = [item for item in pending if item.get("platform", IG) == network]
+                if not group:
+                    continue
+                scraper = None
                 try:
-                    scraper.close()
-                except Exception:
-                    pass
-            self.browser_lock.release()
+                    if not self.is_scraping:
+                        self.queue.put(("PAUSED",))
+                        return
+                    scraper = self._collector(network, headless=True)
+                    scraper.launch()
+                    logged_in, _ = scraper.check_login()
+                    if not logged_in:
+                        self.queue.put(("LOGIN_EXPIRED", network))
+                        return
+                    self.queue.put(("LOG", f"{network} session active."))
+                    for item in group:
+                        if not self.is_scraping:
+                            self.queue.put(("PAUSED",))
+                            return
+                        index += 1
+                        name = item["username"]
+                        self.queue.put(("LOG", f"Scanning {network} · {name} ({index}/{total})"))
+                        scanned = scraper.scan_profile(
+                            name, start, end, lo, hi,
+                            should_stop=lambda: not self.is_scraping,
+                            already_seen=set(item.get("seen_shortcodes", [])),
+                            old_nonpinned_start=item.get("old_nonpinned_count", 0),
+                            max_posts=max_posts,
+                            **({"previous_posts": previous.get(account_key(item), [])} if network == FB else {}),
+                        )
+                        if network == FB and scanned.get("posts"):
+                            try:
+                                write_facebook_cache(cache, name, scanned["posts"], scanned.get("followers"))
+                            except (ValueError, OSError) as exc:
+                                self.queue.put(("LOG", f"Could not save Facebook posts for {name} "
+                                                f"({type(exc).__name__}). Live results retained.", "WARN"))
+                        state = scanned.get("status")
+                        if state == "FAILED - Login Expired":
+                            # Keep the interrupted account eligible, including on the last row.
+                            scanned["status"] = "PENDING - Sign in again"
+                        batch = prepare_batch(item, scanned, previous.get(account_key(item), []), rules, cache)
+                        self.queue.put(("BATCH", batch))
+                        if state == "PAUSED":
+                            self.queue.put(("PAUSED",))
+                            return
+                        if state == "FAILED - Login Expired":
+                            self.queue.put(("LOGIN_EXPIRED", network))
+                            return
+                        if index < total:
+                            time.sleep(random.uniform(lo, hi))
+                except Exception as exc:
+                    self.queue.put(("LOG", f"{network} scan interrupted ({type(exc).__name__}). "
+                                    "Check the browser and resume.", "ERR"))
+                    self.queue.put(("PAUSED",))
+                    return
+                finally:
+                    if scraper:
+                        try:
+                            scraper.close()
+                        except Exception:
+                            self.queue.put(("LOG", f"Could not close {network} browser cleanly.", "WARN"))
+        self.queue.put(("DONE",))
 
-    def _show_session_expired_modal(self) -> None:
-        """Display the recovery dialog when Instagram expires mid-scan."""
+    def _show_session_expired_modal(self, network):
+        """Ask for a new session only on the platform that expired."""
         processed = sum(
             1 for row in self.scan_log if row.get("username") and not row.get("duplicate")
             and not str(row.get("status", "")).startswith("PENDING")
         )
         buffered = self.report.totals()[1]
-        modal = SessionExpiredModal(self, processed, len(self.accounts), buffered)
+        modal = SessionExpiredModal(self, processed, len(self.accounts), buffered, network)
         self.wait_window(modal)
         if modal.action == "relogin":
-            self._on_login(auto_resume=True)
+            self._on_login(network, auto_resume=True)
+
+    def _finish_scan_feedback(self):
+        """Open the affected row once on live completion when Facebook returned no posts."""
+        feedback = facebook_scan_feedback(self.scan_log)
+        if feedback.audit_index is not None:
+            self.active_view = VIEW_AUDIT
+            self.view_tabs.set(VIEW_AUDIT)
+            self._reset_filters()
+            # With filters cleared, the audit table follows the original workbook order.
+            item = self.tree.get_children()[feedback.audit_index]
+            self.tree.selection_set(item)
+            self.tree.focus(item)
+            self.tree.see(item)
+            self.tree.xview_moveto(0)
+        if feedback.issues:
+            self._log(feedback.notice, level="WARN")
+        else:
+            self._log("Scan finished. Check Scan Audit for any errors or limits.")
 
     def _check_queue(self) -> None:
         """Drain background worker messages on the Tk main thread."""
@@ -2177,11 +2303,11 @@ class App(ctk.CTk):
                 elif kind == "BATCH":
                     self.report.accept(msg[1])
                     audit = msg[1][0]
-                    name = audit["username"]
-                    self._log(f"@{name} · {audit['status']} · {audit['unique_matched_posts']} matched posts, "
+                    name = f"{audit.get('platform', IG)} · {audit['username']}"
+                    self._log(f"{name} · {audit['status']} · {audit['unique_matched_posts']} matched posts, "
                               f"{audit['matches']} brand mentions.", level="MATCH" if audit["matches"] else None)
                     if audit.get("error"):
-                        self._log(f"@{name} · {audit['error']}", level="WARN")
+                        self._log(f"{name} · {audit['error']}", level="WARN")
                     dirty = True
                 elif kind in ("PAUSED", "DONE", "LOGIN_EXPIRED"):
                     dirty = False
@@ -2190,34 +2316,32 @@ class App(ctk.CTk):
                     self._freeze_elapsed_time()
                     self.report.reconcile()
                     if kind == "LOGIN_EXPIRED":
-                        self.is_logged_in = False
-                        self._sync_session_card("expired")
+                        self._sync_session_card(msg[1], "expired")
                     self._refresh_workspace()
                     if kind == "PAUSED":
                         self._log("Scan paused. Resume to continue with the same rules or export a snapshot.", level="WARN")
                     elif kind == "DONE":
-                        self._log("All eligible Instagram accounts processed.")
+                        self._finish_scan_feedback()
                     else:
-                        self._log("Instagram session expired. Log in again to resume.", level="ERR")
-                        self._show_session_expired_modal()
-                elif kind == "LOGIN_SUCCESS":
-                    self.is_logged_in = True
-                    self._sync_session_card("connected", msg[1])
-                    self._sync_action_controls()
-                    self._log(f"Logged in as @{msg[1]}")
-                    if self.pending_auto_resume:
+                        self._log(f"{msg[1]} session expired. Sign in again to resume.", level="ERR")
+                        self._show_session_expired_modal(msg[1])
+                elif kind in ("LOGIN_SUCCESS", "SESSION_CHECK", "LOGIN_FAILED"):
+                    network = msg[1]
+                    if kind == "SESSION_CHECK" and (self.login_pending == network or self.sessions[network]):
+                        continue
+                    resume = kind == "LOGIN_SUCCESS" and self.pending_auto_resume
+                    if kind != "SESSION_CHECK":
+                        self.login_pending = None
                         self.pending_auto_resume = False
-                        if self._has_pending_accounts():
-                            self._start_scan()
-                elif kind == "SESSION_CHECK" and msg[1]:
-                    self.is_logged_in = True
-                    self._sync_session_card("connected", msg[2])
+                    if kind == "LOGIN_FAILED":
+                        self._sync_session_card(network, "disconnected")
+                    else:
+                        self._sync_session_card(network, "connected", msg[2])
+                        self._log(f"{network} session active.")
                     self._sync_action_controls()
-                    self._log(f"Restored Instagram session for @{msg[2]}")
-                elif kind == "LOGIN_FAILED":
-                    self.pending_auto_resume = False
-                    self._sync_session_card("expired" if self.session_expired_state else "disconnected")
-                    self._sync_action_controls()
+                    self._refresh_kpis()
+                    if resume and self._has_pending_accounts():
+                        self._start_scan()
         except queue.Empty:
             if dirty:
                 self._refresh_kpis()

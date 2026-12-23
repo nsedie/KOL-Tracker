@@ -36,6 +36,8 @@ a = Analysis(
         'reporting',
         'scan_report',
         'instagram_api',
+        'facebook_scraper',
+        'social_urls',
         'requests',
         'pandas',
         'openpyxl',

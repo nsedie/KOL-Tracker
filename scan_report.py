@@ -10,7 +10,7 @@ import json
 import re
 
 from brand_rules import GroupMatcher
-from reporting import account_key, post_id, read_account_cache, resolve_observations
+from reporting import account_key, facebook_cache_post, post_id, read_account_cache, resolve_observations
 
 
 LIVE = "Live scan"
@@ -53,20 +53,23 @@ class Rules:
 
 
 def input_rows(audit: list[dict]) -> list[dict]:
-    """Keep an audit row for every input and credit the first row for each handle."""
+    """Keep every input and credit each handle once per platform."""
     rows = []
     seen = set()
     for original in audit:
-        row = dict(original)
+        row = dict(original, platform=original.get("platform") or "Instagram")
         name = row.get("username")
         if name:
-            name = name.strip().lstrip("@").casefold()
+            name = account_key(name)
             row["username"] = name
-            row["account_label"] = (row.get("source") or {}).get("Publication") or row.get("input") or name
-            if name in seen:
-                row.update(status="SKIPPED - Duplicate account", duplicate=True,
+            row["account_label"] = (row.get("account_label") or (row.get("source") or {}).get("Publication")
+                                    or row.get("input") or name)
+            key = account_key(row)
+            if key in seen:
+                row.update(status="SKIPPED - Duplicate account", duplicate=True, posts_scanned=0,
+                           unique_matched_posts=0, matches=0,
                            error="Already included under the first row for this account.")
-            seen.add(name)
+            seen.add(key)
         rows.append(row)
     return rows
 
@@ -74,7 +77,8 @@ def input_rows(audit: list[dict]) -> list[dict]:
 def observed_post(item: dict, post: dict, followers) -> dict:
     """Attach the scanned account, independently of ownership on collaborative media."""
     return {
-        **post, "username": item["username"], "account_url": item.get("url"),
+        **post, "platform": item.get("platform") or "Instagram",
+        "username": item["username"], "account_url": item.get("url"),
         "input": item.get("input"), "source": item.get("source", {}),
         "account_label": item["account_label"], "followers": followers,
         "original_row": item["original_row"],
@@ -85,7 +89,9 @@ def prepare_batch(item, scanned, previous, rules, cache_dir):
     """Run outside Tk. A resumed account replaces its previous, deduplicated batch."""
     records = [observed_post(item, p, scanned.get("followers")) for p in scanned.get("posts", [])]
     # Prefer freshly returned observations on resume. Retain items seen on earlier pages.
-    records = resolve_observations([*records, *previous], cache_dir)
+    handle = account_key(item)
+    records.extend(r for r in previous if account_key(r) == handle)
+    records = resolve_observations(records, cache_dir)
     hits = [hit for post in records if (hit := rules.classify(post)) is not None]
     audit = dict(item)
     status = scanned.get("status", "FAILED - Scan Error")
@@ -124,10 +130,10 @@ class Report:
     def accept(self, batch) -> None:
         """Commit a whole account to the visible snapshot on the UI thread."""
         audit, records, matches = batch
-        handle = audit["username"]
-        row = next(r for r in self.audit if r["original_row"] == audit["original_row"])
+        handle = account_key(audit)
+        row = next(r for r in self.audit if r["original_row"] == audit["original_row"] and account_key(r) == handle)
         if row.get("posts_scanned"):
-            self.results = [r for r in self.results if r["username"] != handle]
+            self.results = [r for r in self.results if account_key(r) != handle]
             self.observations = {k: r for k, r in self.observations.items() if k[0] != handle}
         row.update(audit)
         self.observations.update({(handle, r["post_id"]): r for r in records})
@@ -139,16 +145,15 @@ class Report:
             return
         records = resolve_observations(self.observations.values())
         # Identity resolution can discover that separate partial records share a media ID.
-        if len(records) != len(self.observations) or any(
-            (r["username"], r["post_id"]) not in self.observations for r in records
-        ):
-            self.observations = {(r["username"], r["post_id"]): r for r in records}
+        observations = {(account_key(r), r["post_id"]): r for r in records}
+        if observations.keys() != self.observations.keys():
+            self.observations = observations
             refreshed = self.reclassified(self.rules)
             self.audit, self.results = refreshed.audit, refreshed.results
             return
-        self.observations = {(r["username"], r["post_id"]): r for r in records}
+        self.observations = observations
         for hit in self.results:
-            record = self.observations[hit["username"], hit["post_id"]]
+            record = self.observations[account_key(hit), hit["post_id"]]
             flags = list(dict.fromkeys([*record.get("review_flags", []), *hit["review_flags"]]))
             hit.update(record)
             hit["review_flags"] = flags
@@ -159,7 +164,7 @@ class Report:
         out.bind(rules, self.start, self.end)
         scanned, matched, credits = Counter(), Counter(), Counter()
         for record in out.observations.values():
-            index = record["original_row"]
+            index = record["original_row"], account_key(record)
             scanned[index] += 1
             hit = rules.classify(record)
             if hit is not None:
@@ -167,7 +172,9 @@ class Report:
                 matched[index] += 1
                 credits[index] += len(hit["brand_matches"])
         for row in out.audit:
-            index = row["original_row"]
+            if row.get("duplicate"):
+                continue
+            index = row["original_row"], account_key(row)
             row["posts_scanned"] = scanned[index]
             _update_counts(row, matched[index], credits[index])
         return out
@@ -180,7 +187,7 @@ class Report:
         return len(posts), len(credits)
 
 
-def _saved_posts(data, username, start, end):
+def _saved_posts(data, username, start, end, platform="Instagram"):
     """Validate individual collector records without trusting coverage bounds."""
     profile = data.get("profile", {})
     if not isinstance(profile, dict) or not isinstance(profile.get("username", ""), str):
@@ -244,7 +251,13 @@ def _saved_posts(data, username, start, end):
         if day < start or day > end:
             rejected["outside range"] += 1
             continue
-        if not valid_fields(post):
+        if platform == "Facebook":
+            try:
+                posts.append(facebook_cache_post(post, username))
+            except ValueError as exc:
+                rejected[str(exc)] += 1
+            continue
+        if post.get("platform", "Instagram") != "Instagram" or not valid_fields(post):
             rejected["malformed"] += 1
             continue
         if post.get("publish_timestamp"):
@@ -280,8 +293,8 @@ def saved_report(cache_dir, audit: list[dict], start: str, end: str, rules: Rule
         if not handle or row.get("duplicate"):
             continue
         try:
-            data = read_account_cache(cache_dir, handle)
-            posts, rejected = _saved_posts(data, handle, start, end)
+            data = read_account_cache(cache_dir, handle, row["platform"])
+            posts, rejected = _saved_posts(data, handle, start, end, row["platform"])
             followers = (data.get("profile") or {}).get("followers")
             if type(followers) is not int or followers < 0:
                 followers = None
@@ -296,5 +309,5 @@ def saved_report(cache_dir, audit: list[dict], start: str, end: str, rules: Rule
         except (OSError, ValueError, RecursionError) as exc:
             row.update(status="OFFLINE - Unusable cache", error=str(exc))
     report.bind(rules, start, end)
-    report.observations = {(p["username"], p["post_id"]): p for p in resolve_observations(records)}
+    report.observations = {(account_key(p), p["post_id"]): p for p in resolve_observations(records)}
     return report.reclassified(rules)

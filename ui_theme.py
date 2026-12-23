@@ -1,8 +1,10 @@
-"""Figma design tokens and pure workspace data helpers for IG Brand Mention Tracker."""
+"""Design tokens and workspace helpers for the KOL Tracker dashboard."""
 from __future__ import annotations
 
 import platform
 from collections.abc import Mapping
+from textwrap import shorten
+from typing import NamedTuple
 
 from reporting import (
     account_key, account_summaries, brand_credits, credit_detail, global_summary,
@@ -114,6 +116,7 @@ def mention_display_rows(results: list[dict]) -> list[dict]:
     for res in resolve_observations(results):
         for match in brand_credits(res):
             rows.append({
+                "platform": res.get("platform", "Instagram"),
                 "account": res.get("account_label") or res.get("input") or res.get("username") or "—",
                 "username": res.get("username") or "",
                 "post_id": res["post_id"],
@@ -124,11 +127,26 @@ def mention_display_rows(results: list[dict]) -> list[dict]:
                 "comments": res.get("comments"),
                 "views": "N/A" if res.get("views") is None and non_video(res) else res.get("views"),
                 "reposts": res.get("reposts"),
+                "shares": res.get("shares"),
                 "followers": res.get("followers"),
                 "caption": res.get("caption") or "",
                 "post_url": res.get("post_url") or res.get("url") or "",
             })
     return rows
+
+
+def _in_scope(row, network, account):
+    if network not in ("", "All platforms") and row.get("platform", "Instagram") != network:
+        return False
+    if not account or account == "All Accounts":
+        return True
+    key = account.casefold()
+    if key.startswith("fb · "):
+        return account_key(row) == "fb:" + key[5:]
+    if key.startswith("@"):
+        return account_key(row) == key[1:]
+    return key in (str(row.get("username") or "").casefold(),
+                   str(row.get("account") or row.get("account_label") or row.get("input") or "").casefold())
 
 
 def filter_mentions(
@@ -137,25 +155,25 @@ def filter_mentions(
     brand: str = "All Brands",
     account: str = "All Accounts",
     post_type: str = "All Types",
+    network: str = "All platforms",
 ) -> list[dict]:
     """Filter flattened mention rows by query, brand, creator username, and post type."""
     q = search.strip().casefold()
     b_filter = None if brand in ("", "All Brands") else brand.casefold()
-    a_filter = None if account in ("", "All Accounts") else account.lstrip("@").casefold()
     t_filter = None if post_type in ("", "All Types") else post_type.casefold()
 
     filtered = []
     for row in mention_display_rows(results):
         if b_filter and str(row["brand"]).casefold() != b_filter:
             continue
-        if a_filter and str(row["username"]).lstrip("@").casefold() != a_filter and str(row["account"]).casefold() != a_filter:
+        if not _in_scope(row, network, account):
             continue
         if t_filter and str(row["post_type"]).casefold() != t_filter:
             continue
         if q:
             haystack = " ".join(
                 str(row.get(k) or "") for k in (
-                    "account", "username", "brand", "matched_terms", "observed",
+                    "platform", "account", "username", "brand", "matched_terms", "observed",
                     "caption", "post_url", "context", "review_flag",
                 )
             ).casefold()
@@ -172,18 +190,18 @@ def summarize_brand_matrix(
     search: str = "",
     account: str = "All Accounts",
     matches_only: bool = False,
+    network: str = "All platforms",
 ) -> list[dict]:
     """Aggregate brand mention counts, engagement, and views per creator account."""
     rows = account_summaries(resolve_observations(results), scan_log, keywords)
     q = search.strip().casefold()
-    a_filter = None if account in ("", "All Accounts") else account.lstrip("@").casefold()
     out = []
     for row in rows:
         if matches_only and row["total_mentions"] == 0:
             continue
-        if a_filter and row["username"].lstrip("@").casefold() != a_filter and row["account"].casefold() != a_filter:
+        if not _in_scope(row, network, account):
             continue
-        if q and q not in row["account"].casefold() and q not in row["username"].casefold():
+        if q and not any(q in str(row.get(k, "")).casefold() for k in ("account", "username", "platform")):
             continue
         out.append(row)
     return out
@@ -194,10 +212,10 @@ def filter_audit_rows(
     search: str = "",
     account: str = "All Accounts",
     matches_only: bool = False,
+    network: str = "All platforms",
 ) -> list[dict]:
     """Filter scan audit rows by search query, creator handle, and match presence."""
     q = search.strip().casefold()
-    a_filter = None if account in ("", "All Accounts") else account.lstrip("@").casefold()
     out = []
     for row in scan_log or []:
         uname = str(row.get("username") or "")
@@ -205,14 +223,59 @@ def filter_audit_rows(
         matches = int(row.get("matches") or 0)
         if matches_only and matches == 0:
             continue
-        if a_filter and uname.lstrip("@").casefold() != a_filter and label.casefold() != a_filter:
+        if not _in_scope(row, network, account):
             continue
         if q:
-            haystack = f"{label} {uname} {row.get('status', '')} {row.get('error', '')} {row.get('url', '')}".casefold()
+            haystack = f"{row.get('platform', '')} {label} {uname} {row.get('status', '')} {row.get('error', '')} {row.get('url', '')}".casefold()
             if q not in haystack:
                 continue
         out.append(row)
     return out
+
+
+class FacebookFeedback(NamedTuple):
+    notice: str = ""
+    issues: str = ""
+    audit_index: int | None = None
+
+
+def facebook_scan_feedback(scan_log: list[dict]) -> FacebookFeedback:
+    """Report what was collected, independently of brand rules and display filters."""
+    posts = matches = partial = failed = checked = 0
+    first_issue = None
+    reason = ""
+    for index, row in enumerate(scan_log or []):
+        if row.get("platform") != "Facebook" or not row.get("username") or row.get("duplicate"):
+            continue
+        status = str(row.get("status") or "")
+        if not status or status.startswith(("OFFLINE", "SKIPPED", "PENDING", "PAUSED")):
+            continue
+        checked += 1
+        posts += int(row.get("posts_scanned") or 0)
+        matches += int(row.get("matches") or 0)
+        if status.startswith("SUCCESS") and not row.get("error"):
+            continue
+        if status.startswith("FAILED"):
+            failed += 1
+        else:
+            partial += 1
+        if first_issue is None:
+            first_issue = index
+            reason = row.get("error") or status.partition(" - ")[2]
+            if not reason and status not in ("PARTIAL", "FAILED"):
+                reason = status
+
+    if not checked:
+        return FacebookFeedback()
+    counts = " · ".join(f"{n} {label}" for n, label in ((partial, "partial"), (failed, "failed")) if n)
+    notice = f"Facebook visible feed · {posts:,} {'post' if posts == 1 else 'posts'} collected in range"
+    if posts:
+        notice += f" · {matches:,} {'match' if matches == 1 else 'matches'}"
+    if counts:
+        notice += f" · {counts}. See Scan Audit."
+        if reason:
+            notice += " " + shorten(str(reason), width=100, placeholder="…")
+    return FacebookFeedback(notice, counts, first_issue if not posts else None)
 
 
 def compute_kpis(
@@ -226,13 +289,13 @@ def compute_kpis(
     observations=None,
 ) -> dict:
     """Count scanned creator/post pairs and deduplicate global post and brand totals."""
-    total_accounts = len({account_key(a["username"]) for a in accounts if a.get("username") and not a.get("duplicate")})
+    total_accounts = len({account_key(a) for a in accounts if a.get("username") and not a.get("duplicate")})
     valid = [r for r in (scan_log or []) if r.get("username") and not r.get("duplicate")]
     offline = any(str(r.get("status", "")).startswith("OFFLINE") for r in valid)
     if offline:
-        processed = len({account_key(r["username"]) for r in valid if r.get("posts_scanned")})
+        processed = len({account_key(r) for r in valid if r.get("posts_scanned")})
     else:
-        processed = len({account_key(r["username"]) for r in valid if not str(r.get("status", "")).startswith("PENDING")})
+        processed = len({account_key(r) for r in valid if not str(r.get("status", "")).startswith("PENDING")})
     matched = [r for r in resolve_observations(results) if brand_credits(r)]
     summary = global_summary(matched)
     total_mentions = summary["total_mentions"]
@@ -249,10 +312,13 @@ def compute_kpis(
     progress = (processed / total_accounts) if total_accounts else 0.0
     pct = int(round(progress * 100))
     remaining = max(0, total_accounts - processed)
+    facebook = FacebookFeedback() if offline else facebook_scan_feedback(scan_log)
     if total_accounts == 0:
         accounts_sub = "Awaiting workbook"
     elif offline:
         accounts_sub = "Coverage unverified"
+    elif facebook.issues:
+        accounts_sub = facebook.issues
     elif processed >= total_accounts:
         accounts_sub = "100% complete · Done"
     else:
@@ -270,6 +336,7 @@ def compute_kpis(
     return {
         "accounts_value": f"{processed} / {total_accounts}",
         "accounts_sub": accounts_sub,
+        "facebook_feedback": facebook,
         "progress": progress,
         "posts_value": f"{posts_scraped:,}",
         "posts_sub": posts_sub,

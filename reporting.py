@@ -2,23 +2,39 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
+
+from social_urls import facebook_post_id, facebook_profile_url, valid_facebook_url
 
 
 _HANDLE = re.compile(r"[a-z0-9_.]{1,30}")
 _CODE = re.compile(r"[A-Za-z0-9_-]+")
 _POST_PATH = re.compile(r"/(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)/?", re.I)
 _PROFILE_PATH = re.compile(r"/[A-Za-z0-9_.]{1,30}/?")
-_METRICS = ("likes", "comments", "views", "reposts")
+_METRICS = ("likes", "comments", "views", "reposts", "shares")
+_ROUNDED_VIEWS = "Facebook displays rounded Reel views ("
+
+
+def _view_notes(record):
+    return [s for s in record.get("review_flags") or [] if isinstance(s, str) and s.startswith(_ROUNDED_VIEWS)]
 
 
 def account_key(username: object) -> str:
-    return str(username or "").strip().lstrip("@").lower()
+    """Internal account identity. Display and storage use the bare handle."""
+    facebook = False
+    if isinstance(username, Mapping):
+        facebook = username.get("platform") == "Facebook"
+        username = username.get("username")
+    name = str(username or "").strip().lstrip("@").lower()
+    return "fb:" + name if facebook and name else name
 
 
 def _instagram_path(url: str) -> str:
@@ -55,6 +71,18 @@ def post_id(post: dict) -> str:
     Keep anonymous observations separate, even if their captions agree. Attach an
     opaque ID once, so the same observation keeps its identity on reclassification.
     """
+    if post.get("platform") == "Facebook":
+        key = facebook_post_id(post.get("post_url") or post.get("url") or "")
+        if key:
+            return key
+        known = str(post.get("post_id") or "")
+        if known.startswith("fb:obs:"):
+            return known
+        code = known.removeprefix("fb:") or str(post.get("id") or post.get("shortcode") or post.get("pk") or "")
+        if _CODE.fullmatch(code):
+            return "fb:" + code
+        post["post_id"] = "fb:obs:" + uuid4().hex
+        return post["post_id"]
     code = str(post.get("shortcode") or post.get("code") or "").strip()
     if _CODE.fullmatch(code):
         return "sc:" + code
@@ -67,7 +95,7 @@ def post_id(post: dict) -> str:
     if found:
         return "sc:" + found[1]
     known = str(post.get("post_id") or "")
-    if known:
+    if known and not known.startswith("fb:"):
         return known
     pk = _media_pk(post)
     if pk:
@@ -76,8 +104,9 @@ def post_id(post: dict) -> str:
     return post["post_id"]
 
 
-def _read_cache_file(path: Path, username: str, *, legacy: bool = False) -> dict:
-    if (not _HANDLE.fullmatch(username) or username in (".", "..") or
+def _read_cache_file(path: Path, username: str, *, platform="Instagram", legacy: bool = False) -> dict:
+    valid_handle = facebook_profile_url(username) if platform == "Facebook" else _HANDLE.fullmatch(username)
+    if (not valid_handle or username in (".", "..") or
             re.fullmatch(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?", username)):
         raise ValueError("Invalid account filename")
     # A cache read must never follow a profile or a file link out of the chosen directory.
@@ -91,34 +120,144 @@ def _read_cache_file(path: Path, username: str, *, legacy: bool = False) -> dict
         raise ValueError("Unreadable cache JSON") from exc
     if not isinstance(data, dict) or not isinstance(data.get("posts"), list):
         raise ValueError("Invalid cache structure")
+    if data.get("platform", "Instagram") != platform:
+        raise ValueError("The cache belongs to a different platform")
     if legacy and "cache_version" not in data:
         return data
     if type(data.get("cache_version")) is not int or data["cache_version"] != 2:
         raise ValueError("Unsupported cache version (expected version 2)")
     profile = data.get("profile", {})
-    if not isinstance(profile, dict) or (
-        profile.get("username") and account_key(profile["username"]) != username
-    ):
+    if (not isinstance(profile, dict) or profile.get("platform", platform) != platform
+            or (platform == "Facebook" and not profile.get("username"))
+            or not isinstance(profile.get("username", ""), str)
+            or (profile.get("username") and account_key(profile["username"]) != username)):
         raise ValueError("Invalid or mismatched account profile in cache")
     return data
 
 
-def read_account_cache(cache_dir: str | Path, username: str) -> dict:
+def read_account_cache(cache_dir: str | Path, username: str, platform="Instagram") -> dict:
     """Read exactly one selected account's v2 cache. Callers validate individual posts."""
     handle = account_key(username)
-    return _read_cache_file(Path(cache_dir) / (handle + ".json"), handle)
+    folder = Path(cache_dir)
+    if platform == "Facebook":
+        folder /= "facebook"
+    elif platform != "Instagram":
+        raise ValueError("Unsupported cache platform")
+    return _read_cache_file(folder / (handle + ".json"), handle, platform=platform)
+
+
+def facebook_cache_post(item: dict, handle: str) -> dict:
+    """Validate a Facebook observation and retain only normalized collector fields."""
+    if not isinstance(item, dict) or item.get("platform") != "Facebook":
+        raise ValueError("malformed")
+    if account_key(item.get("username", handle)) != handle:
+        raise ValueError("different account")
+    url = item.get("post_url")
+    if not isinstance(url, str) or not valid_facebook_url(url):
+        raise ValueError("malformed")
+    key = facebook_post_id(url)
+    if not key or item.get("post_id", key) != key:
+        raise ValueError("malformed")
+    day = item.get("publish_date")
+    try:
+        if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+            raise ValueError()
+    except ValueError:
+        raise ValueError("invalid date") from None
+    for field in (*_METRICS, "publish_timestamp"):
+        if item.get(field) is not None and (type(item[field]) is not int or item[field] < 0):
+            raise ValueError("malformed")
+    if item.get("publish_timestamp"):
+        try:
+            utc_day = datetime.fromtimestamp(item["publish_timestamp"], timezone.utc).date().isoformat()
+        except (OSError, ValueError, OverflowError):
+            utc_day = None
+        if utc_day != day:
+            raise ValueError("inconsistent timestamp")
+    if (item.get("post_type", "Post") not in ("Post", "Carousel", "Video", "Reel")
+            or not isinstance(item.get("caption"), (str, type(None)))
+            or any(k in item and type(item[k]) is not bool for k in ("likes_hidden", "pinned"))):
+        raise ValueError("malformed")
+    for field in ("tagged_usernames", "coauthors", "review_flags"):
+        values = item.get(field, [])
+        if not isinstance(values, list) or not all(isinstance(x, str) for x in values):
+            raise ValueError("malformed")
+    fields = ("post_url", "publish_date", "publish_timestamp", "caption", "tagged_usernames",
+              "coauthors", "review_flags", "likes_hidden", "pinned", *_METRICS)
+    post = {k: item[k] for k in fields if k in item}
+    return dict(post, post_id=key, platform="Facebook", username=handle, post_type=item.get("post_type", "Post"))
+
+
+def write_facebook_cache(cache_dir: str | Path, username: str, posts: Iterable[dict], followers=None) -> Path:
+    """Merge dated Facebook posts atomically. Never replace unreadable or incompatible data."""
+    handle = account_key(username)
+    path = Path(cache_dir) / "facebook" / (handle + ".json")
+    try:
+        old = _read_cache_file(path, handle, platform="Facebook")
+    except FileNotFoundError:
+        old = {"profile": {}, "posts": []}
+    stored = {}
+    for item in old["posts"]:
+        record = facebook_cache_post(item, handle)
+        stored[record["post_id"]] = record
+    incoming = []
+    for post in posts:
+        if not isinstance(post, dict):
+            raise ValueError("Invalid Facebook record")
+        incoming.append(facebook_cache_post({"platform": "Facebook", **post}, handle))
+    for record in resolve_observations(incoming):
+        key = record["post_id"]
+        if key in stored:
+            # A later scan supersedes old figures. Only use the old post for missing values.
+            metrics, flags = _metric_snapshot([record], [stored[key]])
+            if flags:
+                record["review_flags"] = _merged_strings(record.get("review_flags"), flags)
+            record.update(metrics)
+        stored[key] = record
+    if followers is None:
+        followers = old["profile"].get("followers")
+    if followers is not None and (type(followers) is not int or followers < 0):
+        raise ValueError("Invalid Facebook follower count")
+    payload = {
+        "cache_version": 2, "platform": "Facebook",
+        "profile": {"username": handle, "followers": followers},
+        "posts": list(stored.values()),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    try:
+        with temp:
+            json.dump(payload, temp, ensure_ascii=False, allow_nan=False)
+            temp.flush()
+            os.fsync(temp.fileno())
+        os.replace(temp.name, path)
+    finally:
+        Path(temp.name).unlink(missing_ok=True)
+    return path
 
 
 def _metric_records(cache_dir, handles: set[str], wanted: set[str], *, legacy: bool):
     """Use only selected profiles. Old callers may supply a separate flat cache folder."""
     folder = Path(cache_dir)
-    for handle in sorted(handles):
+    for account in sorted(handles):
+        platform = "Facebook" if account.startswith("fb:") else "Instagram"
+        handle = account.removeprefix("fb:")
         try:
-            data = read_account_cache(folder, handle)
+            data = read_account_cache(folder, handle, platform)
         except (OSError, ValueError):
             continue
         for item in data["posts"]:
+            if platform == "Facebook":
+                try:
+                    record = facebook_cache_post(item, handle)
+                except ValueError:
+                    continue
+                if record["post_id"] in wanted:
+                    yield record
+                continue
             if not isinstance(item, dict) or account_key(item.get("username") or handle) != handle:
+                continue
+            if item.get("platform", "Instagram") != "Instagram":
                 continue
             if type(item.get("likes_hidden", False)) is not bool or any(
                 item.get(k) is not None and (type(item[k]) is not int or item[k] < 0)
@@ -130,7 +269,8 @@ def _metric_records(cache_dir, handles: set[str], wanted: set[str], *, legacy: b
 
     # Backwards compatibility for standalone unversioned shortcode caches. The
     # application's scan_cache, browser profile and grouped reports never use this.
-    if (legacy and folder.name.casefold() == "cache" and folder.is_dir()
+    if (legacy and not any(h.startswith("fb:") for h in handles)
+            and folder.name.casefold() == "cache" and folder.is_dir()
             and folder.resolve() == folder.absolute()
             and not {"user_data", "scan_cache"}.intersection(p.casefold() for p in folder.parts)):
         for path in sorted(folder.glob("*.json")):
@@ -160,7 +300,7 @@ def _metric_snapshot(records: list[dict], fallback: list[dict]) -> tuple[dict, l
     Explicitly hidden likes on any current observation override every numeric
     candidate. A stale cache may never hide or replace visible current counts.
     """
-    snapshot, disagreements = {}, []
+    snapshot, disagreements, view_notes = {}, [], []
     for key in _METRICS:
         candidates = []
         for batch in (records, fallback):
@@ -177,10 +317,13 @@ def _metric_snapshot(records: list[dict], fallback: list[dict]) -> tuple[dict, l
             if candidates:
                 break
         snapshot[key] = candidates[0] if candidates else None
+        if key == "views" and candidates:
+            source = next(r for r in batch if _number(r.get("views")) == candidates[0])
+            view_notes = _view_notes(source)
         if len(set(candidates)) > 1:
             disagreements.append(key)
     flags = [f"Conflicting metrics ({', '.join(disagreements)})"] if disagreements else []
-    return snapshot, flags
+    return snapshot, flags + view_notes
 
 
 def _merged_strings(first, second) -> list[str]:
@@ -199,6 +342,8 @@ def resolve_observations(records: Iterable[dict], cache_dir=None, *, legacy_cach
     posts = list(records.values() if isinstance(records, Mapping) else records)
     aliases = defaultdict(set)
     for post in posts:
+        if post.get("platform") == "Facebook":
+            continue
         pk = _media_pk(post)
         if pk and (key := post_id(post)).startswith("sc:"):
             aliases[pk].add(key)
@@ -211,9 +356,9 @@ def resolve_observations(records: Iterable[dict], cache_dir=None, *, legacy_cach
         if key in aliases and len(aliases[key]) == 1:
             key = next(iter(aliases[key]))
         by_post[key].append(post)
-        pair = (handle, key)
+        pair = (account_key(post), key)
         if pair not in unique:
-            unique[pair] = dict(post, username=handle, post_id=key)
+            unique[pair] = dict(post, username=handle, post_id=key, platform=post.get("platform") or "Instagram")
         else:
             current = unique[pair]
             for field in ("caption", "post_url", "post_type", "publish_date", "followers", "shortcode", "pk"):
@@ -231,10 +376,15 @@ def resolve_observations(records: Iterable[dict], cache_dir=None, *, legacy_cach
     snapshots = {key: _metric_snapshot(items, fallback[key]) for key, items in by_post.items()}
     for (_, key), item in unique.items():
         metrics, flags = snapshots[key]
-        if key.startswith("obs:"):
+        if key.startswith(("obs:", "fb:obs:")):
             flags = [*flags, "No stable media ID"]
         item.update(metrics)
-        item["review_flags"] = _merged_strings(item.get("review_flags"), flags)
+        # The rounding label belongs to the selected view count, not to an
+        # earlier observation of the same Reel on a resumed scan.
+        prior = item.get("review_flags")
+        if key.startswith("fb:") and prior:
+            prior = [s for s in prior if isinstance(s, str) and not s.startswith(_ROUNDED_VIEWS)]
+        item["review_flags"] = _merged_strings(prior, flags)
     return list(unique.values())
 
 
@@ -273,7 +423,7 @@ def credit_detail(post: dict, match: dict) -> dict:
 
 
 def engagement(post: dict) -> int | None:
-    """Subtotal of visible likes and comments. Both absent means unavailable."""
+    """Visible likes (all reactions on Facebook) plus comments, excluding shares."""
     values = [post.get(k) for k in ("likes", "comments") if post.get(k) is not None]
     return sum(values) if values else None
 
@@ -286,6 +436,7 @@ def _summarize(posts: list[dict], brands: list[str]) -> dict:
     counts = dict.fromkeys(brands, 0)
     seen, credited = set(), set()
     views, engagements = [], []
+    reactions, shares = [], []
     notes = set()
     for post in posts:
         key = post["post_id"]
@@ -300,12 +451,19 @@ def _summarize(posts: list[dict], brands: list[str]) -> dict:
         seen.add(key)
         if post.get("views") is not None:
             views.append(post["views"])
+            if _view_notes(post):
+                notes.add("Includes rounded Reel views")
         elif not non_video(post):
             notes.add("Missing views")
         if (subtotal := engagement(post)) is not None:
             engagements.append(subtotal)
+        if post.get("platform") == "Facebook" and post.get("likes") is not None:
+            reactions.append(post["likes"])
+        if post.get("shares") is not None:
+            shares.append(post["shares"])
         if post.get("likes") is None:
-            notes.add("Hidden likes" if post.get("likes_hidden") else "Missing likes")
+            field = "reactions" if post.get("platform") == "Facebook" else "likes"
+            notes.add(("Hidden " if post.get("likes_hidden") else "Missing ") + field)
         if post.get("comments") is None:
             notes.add("Missing comments")
         if any("Conflicting metrics" in s for s in post.get("review_flags", [])):
@@ -318,22 +476,28 @@ def _summarize(posts: list[dict], brands: list[str]) -> dict:
         "unique_matched_posts": len(seen),
         "total_engagement": sum(engagements) if engagements or not posts else None,
         "total_views": sum(views) if views or not posts else None,
+        "total_reactions": sum(reactions) if reactions else None,
+        "total_shares": sum(shares) if shares else None,
         "metric_note": " · ".join(sorted(notes)),
     }
 
 
 def account_summaries(posts: list[dict], scan_log: list[dict], brands: list[str]) -> list[dict]:
     """Per-account totals over resolved records, retaining creators with no credits."""
-    labels, grouped = {}, defaultdict(list)
+    accounts, grouped = {}, defaultdict(list)
     for row in [*(scan_log or []), *posts]:
-        handle = account_key(row.get("username"))
-        if handle and not row.get("duplicate"):
-            labels.setdefault(handle, str(row.get("account_label") or row.get("input") or handle))
+        key = account_key(row)
+        if key and not row.get("duplicate") and key not in accounts:
+            handle = account_key(row.get("username"))
+            accounts[key] = {
+                "account": str(row.get("account_label") or row.get("input") or handle),
+                "username": handle,
+                "platform": row.get("platform") or "Instagram",
+            }
     for post in posts:
         if brand_credits(post):
-            grouped[post["username"]].append(post)
-    return [dict(account=label, username=handle, **_summarize(grouped[handle], brands))
-            for handle, label in labels.items()]
+            grouped[account_key(post)].append(post)
+    return [{**row, **_summarize(grouped[key], brands)} for key, row in accounts.items()]
 
 
 def global_summary(posts: list[dict]) -> dict:

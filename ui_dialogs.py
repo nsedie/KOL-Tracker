@@ -220,7 +220,7 @@ class ColumnMapperModal(ctk.CTkToplevel):
         self.selected = ctk.StringVar(value=columns[0] if columns else "")
         self.option_frames: dict[str, ctk.CTkFrame] = {}
 
-        self.title("Select Instagram Column")
+        self.title("Select account column")
         self.resizable(False, False)
         self.transient(parent)
         self.grab_set()
@@ -239,7 +239,7 @@ class ColumnMapperModal(ctk.CTkToplevel):
         header.pack(fill="x", padx=20, pady=(18, 6))
         ctk.CTkLabel(
             header,
-            text="Select Instagram Column",
+            text="Select account column",
             font=(UI_FONT, 16, "bold"),
             text_color=TEXT_PRIMARY,
         ).pack(side="left")
@@ -254,14 +254,14 @@ class ColumnMapperModal(ctk.CTkToplevel):
         badge.pack(side="right")
         ctk.CTkLabel(
             badge,
-            text="AmbiguousColumnError",
+            text="Choose one",
             font=(MONO_FONT, 10, "bold"),
             text_color=ACCENT_AMBER,
         ).pack(padx=8, pady=2)
 
         ctk.CTkLabel(
             outer,
-            text=f"Multiple candidate columns found in {filename}. Choose which column holds Instagram handles or profile URLs:",
+            text=f"Choose the column in {filename} with Instagram or Facebook profile links or usernames.",
             font=(UI_FONT, 12),
             text_color=TEXT_SECONDARY,
             wraplength=430,
@@ -364,13 +364,13 @@ class ColumnMapperModal(ctk.CTkToplevel):
 
 
 class SessionExpiredModal(ctk.CTkToplevel):
-    """Dark recovery modal shown when Instagram expires mid-scan (`LOGIN_EXPIRED`)."""
+    """Recovery dialog for the specific platform that needs a new session."""
 
-    def __init__(self, parent: ctk.Misc, processed: int, total: int, buffered_mentions: int):
+    def __init__(self, parent: ctk.Misc, processed: int, total: int, buffered_mentions: int, platform="Instagram"):
         super().__init__(parent, fg_color=SURFACE_CARD)
         self.action: str = "stop"
 
-        self.title("Instagram Session Expired")
+        self.title(f"{platform} Session Expired")
         self.resizable(False, False)
         self.transient(parent)
         self.grab_set()
@@ -389,7 +389,7 @@ class SessionExpiredModal(ctk.CTkToplevel):
         header.pack(fill="x", padx=20, pady=(18, 6))
         ctk.CTkLabel(
             header,
-            text="Instagram Session Expired",
+            text=f"{platform} Session Expired",
             font=(UI_FONT, 16, "bold"),
             text_color=TEXT_PRIMARY,
         ).pack(side="left")
@@ -411,7 +411,7 @@ class SessionExpiredModal(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             outer,
-            text="Your Instagram browser session expired mid-scan. Completed mentions remain buffered safely for export or resumption.",
+            text=f"Sign in to {platform} to continue. You can also pause and export the results collected so far.",
             font=(UI_FONT, 12),
             text_color=TEXT_SECONDARY,
             wraplength=430,
@@ -450,7 +450,7 @@ class SessionExpiredModal(ctk.CTkToplevel):
         ).pack(side="right")
         ctk.CTkButton(
             footer,
-            text="Save & Stop",
+            text="Stay paused",
             width=102,
             height=34,
             fg_color=SURFACE_CARD_ELEVATED,

@@ -1,37 +1,78 @@
-KOL Tracker for Windows
-=======================
+KOL Tracker 1.1.1 for Windows
+Instagram and Facebook
+======================
 
-Open KOL Tracker from the desktop or Start menu. Python is included.
-For live scans, install Google Chrome and sign in with your own Instagram
-account using the Login button. Use your own Windows account on a shared PC.
+Open KOL Tracker from the desktop or Start menu. Live scans use Google
+Chrome. Sign in separately for each platform you choose to scan.
 
 First report
 ------------
-1. Choose Manage brands & keywords. Review the team list or select a brand
-   and paste more keywords. Press Enter, then Test a caption and Save.
-2. Upload an Excel workbook with Instagram profile links or usernames.
-3. Pick the start and end dates. KOL Tracker remembers your last valid range.
-4. Sign in, start the scan, then check the Detailed Log and Scan Audit.
-5. Export the workbook. It is saved next to the original creator workbook.
-   Look for Matched Terms and Match Evidence in Brand Mentions.
 
-Working offline
----------------
-Use KOL Tracker Offline in the Start menu to skip the startup session check.
-Reapply brand rules updates a current report without collecting posts again.
-Reanalyse saved posts reads only local data for the selected accounts and
-dates. A new installation has no stored posts. Coverage is unverified.
+1. Select Save blank Excel template, then fill in the Creators sheet.
+   Put one creator on each row. Publication is an optional display name.
+   For Instagram, enter a username or profile URL. For Facebook, enter
+   a Page or profile URL. Leave unused cells blank. Save the workbook.
 
-Privacy and updates
--------------------
-The starter list contains eight brands and the team's model keywords and
-exclusions. Changes on your computer are local. Settings and posts do not
-sync between team members.
+   Existing workbooks also work. Use one profile link per row in a Link
+   column. Add a Platform column (Instagram or Facebook) for bare names.
+   A username with no platform defaults to Instagram. Use profile links
+   instead of links to individual posts, groups, videos or share pages.
 
-Settings, login data and cached posts are stored separately in
-%LOCALAPPDATA%\KOL Tracker\Data. Keep this folder private.
+2. Select Upload Excel. For a mixed list choose Both, Instagram or Facebook
+   under the filename. Review skipped or duplicate inputs in Scan Audit.
 
-Close KOL Tracker before updating or uninstalling. You can remove the app
-from Windows Settings under Installed apps. Your local data stays on the
-computer after uninstalling. To clear a saved session, sign out in the
-Instagram browser window before removing the app.
+3. Select Sign in beside the chosen platform. Complete login and any
+   verification in the Chrome window. Wait for the tracker to reconnect.
+   Repeat for the second service if you chose Both.
+
+4. Select Pick dates and Apply dates. The range includes both days in UTC.
+   KOL Tracker remembers the last valid dates on this PC.
+
+5. Open Manage brands & keywords. Pick a brand, add model keywords and
+   choose Test a caption before saving. An excluded term removes the
+   whole post across brands. Start with a few profiles and a short period.
+
+6. Select Start Scan. Check Scan Audit for errors or partial results.
+   Use the platform filter and Summary Matrix to compare accounts.
+   In Detailed Log select a row and choose View evidence. Matches only
+   hides rows with no matches in Summary Matrix and Scan Audit.
+
+7. Select Export .xlsx before closing the app or replacing the input.
+   The report is saved beside the input workbook. A Facebook or mixed
+   report starts with Social_Brand_Mentions_. Instagram reports retain
+   the IG_Brand_Mentions_ prefix. Display filters do not limit exports.
+
+   Brand Mentions shows the keywords, post links and evidence for each
+   brand. Use the Counted Once columns when adding metrics across rows.
+   Brand Summary has one row per platform and account. Engagement uses
+   available Instagram likes or Facebook reactions plus comments. Shares
+   and reposts are separate. Scan Log records coverage and skipped inputs.
+
+What Facebook can show
+----------------------
+
+Facebook results depend on the Page or profile feed visible to your account.
+Coverage is unverified. The reader uses English date and metric labels.
+Unreadable dates, limited feeds or missing metrics can affect results.
+Check Scan Audit and review flags. A missing count is not a confirmed zero.
+Only text and available tags are checked. Images and audio are not analysed.
+
+When a Reel has no view count in the feed, the tracker checks the creator's
+Reels tab and matches the count by Reel ID. A label such as 2.5K becomes
+2,500 in Excel. Review Flag shows the original rounded label. Metric Notes
+identifies totals that include rounded views. Run a live scan to refresh
+older results, then export a new workbook.
+
+Offline review and privacy
+--------------------------
+
+KOL Tracker Offline skips sign-in checks. Upload your creator list, set the
+dates and choose Reanalyse saved posts. Only locally collected records are
+available. Reapply brand rules checks the current report again, including
+previously unmatched records, without visiting either website.
+
+Use accounts and data you are authorized to access. Keep your Windows
+account and %LOCALAPPDATA%\KOL Tracker\Data private. Browser profiles are
+separate for each service. Never send the data folder to other users.
+Review reports before sharing because they can contain posts and input data.
+Close the tracker before updates. Uninstall preserves local data and logins.
