@@ -18,8 +18,12 @@ import pandas as pd
 from PIL import Image
 
 from excel_handler import AmbiguousColumnError, load_excel, save_creator_template, save_results
-from brand_manager import BrandManager
-from brand_rules import DEFAULT_KEYWORDS, load_settings, save_settings
+from brand_manager import BrandManager, ContextDialog, ImportDialog, ProfileDialog
+from brand_rules import (
+    DEFAULT_KEYWORDS, DEFAULT_PROFILE, active_context, active_profile, add_profile, load_settings, remove_profile,
+    rename_profile, save_settings, switch_profile,
+)
+from keyword_file import export_name, plan_import, read_keywords, write_keywords
 from reporting import account_key, write_facebook_cache
 from social_urls import valid_social_url
 from facebook_scraper import FacebookScraper
@@ -192,6 +196,7 @@ class App(ctk.CTk):
         self.account_filter_var = ctk.StringVar(value="All Accounts")
         self.type_filter_var = ctk.StringVar(value="All Types")
         self.matches_only_var = ctk.BooleanVar(value=False)
+        self.context_var = ctk.BooleanVar(value=self.config["context_only"])
         self.two_wheeler_var = ctk.BooleanVar(value=bool(self.config.get("two_wheeler_only", True)))
 
         self.browser_lock = threading.Lock()
@@ -199,6 +204,7 @@ class App(ctk.CTk):
 
         self._configure_table_styles()
         self._build_ui()
+        self._refresh_profiles()
         self._refresh_keywords()
         self._refresh_keywords(excluded=True)
         self._refresh_filter_options()
@@ -253,7 +259,9 @@ class App(ctk.CTk):
         return cfg
 
     def _rules(self, cfg):
-        if self._compiled_rules is None or rule_version(cfg) != self._compiled_rules.version:
+        # Two profiles can hold identical rules, so the name is part of the identity.
+        key = (rule_version(cfg), active_profile(cfg)["name"])
+        if self._compiled_rules is None or key != (self._compiled_rules.version, self._compiled_rules.profile):
             self._compiled_rules = Rules(cfg)
         return self._compiled_rules
 
@@ -272,22 +280,131 @@ class App(ctk.CTk):
         if self._rules_locked():
             return
         dialog = BrandManager(self, self.config["brand_groups"], self.config["excluded_keywords"],
-                              self.config["two_wheeler_only"], notes=self.migration_notes)
+                              self.config["two_wheeler_only"], notes=self.migration_notes,
+                              profile=active_profile(self.config)["name"], context=active_context(self.config),
+                              two_wheeler_defaults=self.config["active_profile"] == DEFAULT_PROFILE["id"])
         self.wait_window(dialog)
         if dialog.result is not None:
             self._save_config({**self.config, "brand_groups": dialog.result}, offer_reapply=True)
 
-    def _save_config(self, candidate, *, offer_reapply=False) -> bool:
+    def _refresh_profiles(self) -> None:
+        """Show the saved profile, including after a cancelled or failed switch."""
+        self.profile_menu.configure(values=[p["name"] for p in self.config["profiles"]])
+        self.profile_menu.set(active_profile(self.config)["name"])
+        self.two_wheeler_var.set(self.config["two_wheeler_only"])
+        self._refresh_context()
+
+    def _refresh_context(self) -> None:
+        self.context_var.set(self.config["context_only"])
+        count = len(self.config["context_keywords"])
+        self.context_edit.configure(text=f"Edit words ({count})" if count else "Add words")
+
+    def _profiles_locked(self):
+        return self._rules_locked() or bool(self.migration_notes)
+
+    def _save_profile(self, candidate, message, *, switching=True) -> bool:
+        saved = self._save_config(candidate, offer_reapply=True, switching=switching)
+        if saved:
+            self._log(message)
+        self._refresh_profiles()
+        return saved
+
+    def _on_profile_selected(self, name) -> None:
+        target = next((p for p in self.config["profiles"] if p["name"] == name), None)
+        if self._profiles_locked() or target is None or target["id"] == self.config["active_profile"]:
+            self._refresh_profiles()
+            return
+        self._save_profile(switch_profile(self.config, target["id"]), f"Switched to the {name} profile.")
+
+    def _new_profile(self) -> None:
+        if self._profiles_locked():
+            return
+        dialog = ProfileDialog(self, "New industry profile",
+                               lambda name, copy: add_profile(self.config, name, copy_current=copy),
+                               copy_from=active_profile(self.config)["name"])
+        self.wait_window(dialog)
+        if dialog.result is None:
+            return
+        name = active_profile(dialog.result)["name"]
+        if self._save_profile(dialog.result, f"Created the {name} profile.") and not self.config["brand_groups"]:
+            self._manage_brands()
+
+    def _rename_profile(self) -> None:
+        if self._profiles_locked():
+            return
+        dialog = ProfileDialog(self, "Rename profile", lambda name, _copy: rename_profile(self.config, name),
+                               initial=active_profile(self.config)["name"])
+        self.wait_window(dialog)
+        if dialog.result is not None:
+            self._save_profile(dialog.result, f"Profile renamed to {active_profile(dialog.result)['name']}.")
+
+    def _delete_profile(self) -> None:
+        if self._profiles_locked() or len(self.config["profiles"]) < 2:
+            return
+        name = active_profile(self.config)["name"]
+        candidate = remove_profile(self.config)
+        if messagebox.askyesno(
+            "Delete profile",
+            f"Delete “{name}” with its {len(self.config['brand_groups'])} brands and "
+            f"{len(self.config['excluded_keywords'])} exclusions? This cannot be undone.\n\n"
+            f"The tracker will switch to “{active_profile(candidate)['name']}”. Saved posts and exported "
+            "reports stay in place.", parent=self, default="no", icon="warning",
+        ):
+            self._save_profile(candidate, f"Deleted the {name} profile.")
+
+    def _export_keywords(self) -> None:
+        """Write the active profile's brands, exclusions and context words to Excel."""
+        name = active_profile(self.config)["name"]
+        path = filedialog.asksaveasfilename(
+            title=f"Export keywords from {name}", initialfile=export_name(name, date.today()),
+            defaultextension=".xlsx", filetypes=[("Excel workbook", "*.xlsx")])
+        if not path:
+            return
+        try:
+            write_keywords(path, self.config)
+        except OSError as exc:
+            messagebox.showerror("Cannot export keywords", f"{exc}\n\nIf the file is open in Excel, close it and retry.",
+                                 parent=self)
+            return
+        self._log(f"Exported {name} keywords: {path}")
+        messagebox.showinfo("Keywords exported", f"{name} keywords saved to:\n{path}", parent=self)
+
+    def _import_keywords(self) -> None:
+        """Preview a keyword workbook, then add it to the active profile or replace its lists."""
+        if self._profiles_locked():
+            return
+        path = filedialog.askopenfilename(title="Import keywords", filetypes=[("Excel workbook", "*.xlsx")])
+        if not path:
+            return
+        try:
+            data = read_keywords(path)
+            plans = {"add": plan_import(self.config, data, replace=False),
+                     "replace": plan_import(self.config, data, replace=True)}
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Cannot import keywords", str(exc), parent=self)
+            return
+        name = active_profile(self.config)["name"]
+        dialog = ImportDialog(self, os.path.basename(path), name, plans["add"], plans["replace"])
+        self.wait_window(dialog)
+        if dialog.result:
+            plan = plans[dialog.result]
+            self._save_profile(plan.settings, f"Imported keywords into {name} · {plan.added} new, {plan.removed} removed.",
+                               switching=False)
+
+    def _save_config(self, candidate, *, offer_reapply=False, switching=False) -> bool:
         """Validate a draft and commit settings before exposing any report changes."""
         if self._rules_locked() or (self.migration_notes and not offer_reapply):
             return False
         try:
             rules = self._rules(candidate)
             reapply = bool(self.report.rules and self.report.rules.version != rules.version)
+            if switching and not rules.names:
+                reapply = False  # A profile with no brands yet would only empty the report.
             if reapply and (offer_reapply or self.report.rules.groups != candidate["brand_groups"]):
                 reapply = messagebox.askyesnocancel(
                     "Update this report?",
-                    "Reapply saved rules to all posts in the visible report now?\n\n"
+                    (f"Check all posts in the visible report against the {rules.profile} profile now?\n\n"
+                     if switching else "Reapply saved rules to all posts in the visible report now?\n\n") +
                     "Yes updates results. No saves settings but keeps this report and its original Excel "
                     "columns until you click Reapply brand rules. Cancel leaves both unchanged.", parent=self,
                 )
@@ -370,6 +487,7 @@ class App(ctk.CTk):
         )
 
         self._build_sidebar_header()
+        self._build_profile_card()
         self._build_session_card()
         self._build_workbook_card()
         self._build_scan_settings_panel()
@@ -453,6 +571,40 @@ class App(ctk.CTk):
             text_color=TEXT_MUTED,
             anchor="w",
         ).pack(fill="x")
+
+    def _build_profile_card(self) -> None:
+        """Switch between industries. Each profile has its own brands, exclusions and filter."""
+        card = ctk.CTkFrame(self.sidebar, fg_color=SURFACE_CARD, border_width=1,
+                            border_color=BORDER_SUBTLE, corner_radius=10)
+        card.pack(fill="x", padx=4, pady=(0, 10))
+        ctk.CTkLabel(card, text="INDUSTRY PROFILE", font=(UI_FONT, 10, "bold"), height=18,
+                     text_color=TEXT_MUTED, anchor="w").pack(fill="x", padx=12, pady=(8, 4))
+        self.profile_menu = ctk.CTkOptionMenu(
+            card, values=[""], command=self._on_profile_selected, height=32, dynamic_resizing=False,
+            fg_color=SURFACE_CARD_ELEVATED, button_color=BORDER_STRONG, button_hover_color=ACCENT_CYAN_SOFT,
+            text_color=TEXT_PRIMARY, dropdown_fg_color=SURFACE_CARD_ELEVATED, dropdown_text_color=TEXT_PRIMARY,
+            dropdown_hover_color=BORDER_STRONG, font=(UI_FONT, 12, "bold"), dropdown_font=(UI_FONT, 12),
+        )
+        self.profile_menu.pack(fill="x", padx=12)
+        row = ctk.CTkFrame(card, fg_color="transparent")
+        row.pack(fill="x", padx=8, pady=(4, 6))
+        self.profile_buttons = []
+        for text, command, color in (("+ New", self._new_profile, ACCENT_CYAN),
+                                     ("Rename", self._rename_profile, TEXT_SECONDARY),
+                                     ("Delete", self._delete_profile, ACCENT_ROSE)):
+            button = ctk.CTkButton(row, text=text, command=command, width=62, height=24, fg_color="transparent",
+                                   hover_color=SURFACE_CARD_ELEVATED, text_color=color, font=(UI_FONT, 11))
+            button.pack(side="left", padx=(0, 4))
+            self.profile_buttons.append(button)
+        row.pack_configure(pady=(4, 0))
+        row = ctk.CTkFrame(card, fg_color="transparent")
+        row.pack(fill="x", padx=8, pady=(0, 6))
+        self.import_keywords_btn, self.export_keywords_btn = (
+            ctk.CTkButton(row, text=text, command=command, width=112, height=24, fg_color="transparent",
+                          hover_color=SURFACE_CARD_ELEVATED, text_color=TEXT_SECONDARY, font=(UI_FONT, 11))
+            for text, command in (("Import keywords", self._import_keywords), ("Export keywords", self._export_keywords)))
+        self.import_keywords_btn.pack(side="left", padx=(0, 4))
+        self.export_keywords_btn.pack(side="left")
 
     def _build_session_card(self) -> None:
         self.session_card = ctk.CTkFrame(self.sidebar, fg_color=SURFACE_CARD, border_width=1,
@@ -603,7 +755,7 @@ class App(ctk.CTk):
         )
         self.max_posts_combo = ctk.CTkSegmentedButton(
             panel,
-            values=["250", "500", "1000"],
+            values=["250", "500", "1000", "3000"],
             height=30,
             fg_color=SURFACE_SIDEBAR,
             selected_color=SURFACE_CARD_ELEVATED,
@@ -739,6 +891,26 @@ class App(ctk.CTk):
             command=self._on_toggle_two_wheeler,
         )
         self.two_wheeler_switch.pack(side="right")
+
+        context_row = ctk.CTkFrame(panel, fg_color="transparent")
+        context_row.pack(fill="x", padx=12, pady=(0, 12))
+        labels = ctk.CTkFrame(context_row, fg_color="transparent")
+        labels.pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(labels, text="Context Words Filter", height=18, font=(UI_FONT, 11, "bold"),
+                     text_color=TEXT_PRIMARY, anchor="w").pack(fill="x")
+        ctk.CTkLabel(labels, text="Post must also mention one", height=16, font=(UI_FONT, 10),
+                     text_color=TEXT_MUTED, anchor="w").pack(fill="x")
+        self.context_edit = ctk.CTkButton(
+            labels, text="Add words", command=self._edit_context, width=60, height=20, anchor="w",
+            fg_color="transparent", hover_color=SURFACE_CARD_ELEVATED, text_color=ACCENT_CYAN, font=(UI_FONT, 11),
+        )
+        self.context_edit.pack(anchor="w")
+        self.context_switch = ctk.CTkSwitch(
+            context_row, text="", width=42, switch_width=38, switch_height=20, variable=self.context_var,
+            fg_color=SURFACE_CARD_ELEVATED, progress_color=ACCENT_EMERALD, button_color=TEXT_PRIMARY,
+            button_hover_color=TEXT_SECONDARY, command=self._on_toggle_context,
+        )
+        self.context_switch.pack(side="right")
 
     def _build_scan_actions_panel(self) -> None:
         """Build `Panel / Scan Actions` with Start/Stop, Pause/Resume, and Export."""
@@ -1348,6 +1520,27 @@ class App(ctk.CTk):
         else:
             self._log("2-Wheeler Context Filter " + ("enabled." if enabled else "disabled."))
 
+    def _on_toggle_context(self) -> None:
+        enabled = bool(self.context_var.get())
+        if enabled and not self.config["context_keywords"]:
+            self._edit_context()  # Nothing to filter by yet. Saving words also turns it on.
+        elif self._save_config({**self.config, "context_only": enabled}):
+            self._log("Context Words Filter " + ("enabled." if enabled else "disabled."))
+        self._refresh_context()
+
+    def _edit_context(self) -> None:
+        if self._profiles_locked():
+            return
+        words = self.config["context_keywords"]
+        dialog = ContextDialog(self, words, active_profile(self.config)["name"])
+        self.wait_window(dialog)
+        if dialog.result is not None:
+            # The first list turns the filter on, and an empty one turns it off.
+            enabled = bool(dialog.result) and (self.config["context_only"] or not words)
+            if self._save_config({**self.config, "context_keywords": dialog.result, "context_only": enabled}):
+                self._log(f"Saved {len(dialog.result)} context words. Filter {'on' if enabled else 'off'}.")
+        self._refresh_context()
+
     def _log(self, message: str, level: str | None = None) -> None:
         """Append a timestamped entry to the Activity Logs drawer with tag color."""
         if level is None:
@@ -1436,7 +1629,7 @@ class App(ctk.CTk):
             self.report_label.configure(text=tip, text_color=ACCENT_AMBER if missing else TEXT_SECONDARY)
             return
         pending = self.report.rules.version != rule_version(self.config)
-        scope = f"{self.report.mode}  ·  {self.report.start} to {self.report.end}  ·  Rules {self.report.rules.version}"
+        scope = f"{self.report.rules.profile}  ·  {self.report.mode}  ·  {self.report.start} to {self.report.end}  ·  Rules {self.report.rules.version}"
         if pending:
             scope += "  ·  New settings pending. Reapply to update."
         if offline:
@@ -1712,14 +1905,20 @@ class App(ctk.CTk):
         offline = self.report.mode == OFFLINE
         state = "disabled" if locked else "normal"
         self.manage_btn.configure(state=state)
+        profile_state = "disabled" if self._profiles_locked() else "normal"
+        for widget in (self.profile_menu, *self.profile_buttons, self.import_keywords_btn):
+            widget.configure(state=profile_state)
+        if len(self.config["profiles"]) < 2:
+            self.profile_buttons[-1].configure(state="disabled")
         for widget in [*self._date_buttons, self.start_date, self.end_date]:
             widget.configure(state=state)
-        for widget in [*self._exclusion_controls, *self._exclude_remove_buttons, self.two_wheeler_switch]:
+        for widget in [*self._exclusion_controls, *self._exclude_remove_buttons, self.two_wheeler_switch,
+                       self.context_switch, self.context_edit]:
             widget.configure(state="disabled" if self.migration_notes else state)
         if self.local_busy:
             hint = "Updating report locally…"
         elif locked:
-            hint = "Rules and dates are locked until the live scan finishes or you replace the workbook."
+            hint = "Profile, rules and dates are locked until the live scan finishes or you replace the workbook."
         elif self.migration_notes:
             hint = "Review and save the migration in Manage brands & keywords before scanning."
         else:

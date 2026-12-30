@@ -122,6 +122,30 @@ class BrandMatcherTests(unittest.TestCase):
         decision = matcher.match({"caption": "Straße Ｍｔ１５ e\u0301"})
         self.assertEqual(decision["brand_matches"][0]["evidence"][0]["observed"], "Ｍｔ１５")
 
+    def test_indian_scripts_in_captions_and_hashtags(self):
+        group = new_group("Security")
+        group["terms"] = []
+        add_terms([group], group["id"], "साइबर सुरक्षा, डेटा चोर, సైబర్ నేరం, சைபர் குற்றம், তথ্য ফাঁস, سائبر حملہ")
+        group["terms"].append(new_term("साइबर", "brand"))
+        matcher = GroupMatcher([group])
+        for caption, term, observed in (
+            ("बैंक में साइबर सुरक्षा जरूरी", "साइबर सुरक्षा", "साइबर सुरक्षा"),
+            ("बैंक #साइबरसुरक्षा अभियान", "साइबर सुरक्षा", "#साइबरसुरक्षा"),
+            ("#साइबर_सुरक्षा", "साइबर सुरक्षा", "#साइबर_सुरक्षा"),
+            ("आज साइबर-सुरक्षा", "साइबर सुरक्षा", "साइबर-सुरक्षा"),
+            ("#साइबरजागरूकता", "साइबर", "#साइबरजागरूकता"),
+            ("సైబర్\u200c నేరం జరిగింది", "సైబర్ నేరం", "సైబర్\u200c నేరం"),
+            ("#சைபர்குற்றம்", "சைபர் குற்றம்", "#சைபர்குற்றம்"),
+            ("ব্যাংকের তথ্য ফাঁস!", "তথ্য ফাঁস", "তথ্য ফাঁস"),
+            ("بینک پر سائبر حملہ", "سائبر حملہ", "سائبر حملہ"),
+        ):
+            with self.subTest(caption=caption):
+                evidence = matcher.match({"caption": caption})["brand_matches"][0]["evidence"]
+                self.assertIn((term, observed), [(e["term"], e["observed"]) for e in evidence])
+        # A vowel sign continues the word, so this is a different, unlisted word.
+        self.assertEqual(matcher.match({"caption": "डेटा चोरी"})["brand_matches"], [])
+        self.assertEqual(term_key("डेटा-लीक"), term_key("डेटा लीक"))
+
     def test_independent_mentions_handles_and_tags(self):
         for post in ({"caption": "R", "tagged_usernames": "2"}, {"tagged_usernames": ["R", "2"]},
                      {"caption": "R #2"}, {"caption": "#R @2"}, {"caption": "Duke #200"}):
@@ -194,6 +218,16 @@ class BrandMatcherTests(unittest.TestCase):
                      {"caption": "#paid #partnership"}, {"caption": "Paid\nPartnership"},
                      {"caption": "R2", "tagged_usernames": ["@royalenfield"]}):
             self.assertEqual(bool(matcher.match(post)["excluded_terms"]), is_post_excluded(post, terms))
+
+    def test_exclusions_in_indian_scripts(self):
+        matcher = GroupMatcher([new_group("Bank")], ["OTP", "otp fraud", "ओटीपी", "ஓடிபி", "ఓటీపీ"])
+        for caption, excluded in (
+            ("Bank ओटीपी साझा न करें", True), ("Bank #ओटीपीफ्रॉड", True), ("Bank ఓటీ\u200cపీ", True),
+            ("Bank #OTPFraud", True), ("Bank #otpfraud", True), ("Bank robotpark", False),
+            ("Bank ஓட பார்க்க", False), ("Bank ओट पार", False),
+        ):
+            with self.subTest(caption=caption):
+                self.assertEqual(bool(matcher.match({"caption": caption})["excluded_terms"]), excluded)
 
     def test_vehicle_context_is_independent_of_generic_brand_hits(self):
         matcher = GroupMatcher(default_groups())

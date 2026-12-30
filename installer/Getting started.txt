@@ -1,4 +1,4 @@
-KOL Tracker 1.1.1 for Windows
+KOL Tracker 1.2.0 for Windows
 Instagram and Facebook
 ======================
 
@@ -31,6 +31,15 @@ First report
 5. Open Manage brands & keywords. Pick a brand, add model keywords and
    choose Test a caption before saving. An excluded term removes the
    whole post across brands. Start with a few profiles and a short period.
+
+   To track another industry, choose + New under Industry Profile at the
+   top of the sidebar. Each profile keeps its own brands and exclusions.
+   Turn on Context Words Filter to require a keyword and at least one
+   context word in each matching post.
+
+   Use Export keywords to save the current profile's terms to Excel.
+   Choose Import keywords to preview a workbook, then select Add or
+   Replace. Check the selected profile before replacing its terms.
 
 6. Select Start Scan. Check Scan Audit for errors or partial results.
    Use the platform filter and Summary Matrix to compare accounts.

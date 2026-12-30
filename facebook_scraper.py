@@ -571,7 +571,7 @@ class FacebookScraper:
             stale = 0
             # Facebook loads another group of thumbnails near the bottom. Stop
             # on exhaustion even when a previously visible Reel is now missing.
-            for _ in range(min(200, max_posts + 6)):
+            for _ in range(max_posts + 6):
                 if stop():
                     break
                 failure = _failure(page)
@@ -680,7 +680,9 @@ class FacebookScraper:
             cards = page.locator(_CARD)
             encountered = set()
             stale = 0
-            for cycle in range(min(500, max_posts * 2 + 12)):
+            # A scroll shows about one post, so the allowance follows the chosen limit.
+            # A feed that stops loading still ends the scan after four idle scrolls.
+            for cycle in range(max_posts * 2 + 12):
                 if stop():
                     return finish("PAUSED")
                 failure = _failure(page)

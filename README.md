@@ -47,9 +47,21 @@ Replace the examples with your creators. Use Facebook Page or profile links. Lin
 - Open **Manage brands & keywords** to review Yamaha, Bajaj, Hero, Honda, Royal Enfield, Suzuki, TVS and KTM. To add models, select a brand or **+ New brand**, enter the names, click **Add terms**, then **Save**.
 - To exclude a topic, enter a phrase such as `giveaway` under **Excluded Keywords** and click **Exclude**. A match removes the **whole post** from the results for every brand. Use **Show exclusions** to review or remove terms. The **2-Wheeler Context Filter** also screens out car-only posts.
 
+### Track more than one industry
+
+Use **Industry Profile** at the top of the sidebar to switch industries. Each profile has its own brands, keywords, exclusions and **2-Wheeler Context Filter** setting. Your original setup is the **Indian 2-Wheelers** profile.
+
+Click **+ New**, name the industry and add its brands. New profiles start empty with the vehicle filter off, or you can start with a copy of the current profile. If a report is open when you switch, choose **Yes** to check the same posts against the new profile without another scan. Dates, sign-ins and the loaded workbook are shared by all profiles. Use **Replace** if the new industry has a different creator list.
+
+To keep a profile on topic, turn on **Context Words Filter** and list words such as `bank` and `UPI`. A post then counts only if it matches a keyword **and** mentions one of those words.
+
+**Export keywords** saves the current profile's brands, keywords, exclusions and context words to Excel, so you can edit or share them. **Import keywords** loads such a file into the current profile. You see what would change first, then choose **Add** or **Replace**. See the [keyword guide](BRAND_GROUPS.md#import-and-export-keywords) for the layout.
+
 ### 4. Scan and review
 
 Start with a few accounts and the default settings of **Balanced** speed and **500** under **Max Posts**. Scroll to **Scan Actions** and click **Start Scan**. Follow **Activity Logs** or use **Pause** and **Resume** as needed.
+
+**Max Posts** goes up to **3000** per account, counted from the newest post. Use the higher limits for long date ranges or very active accounts. Facebook loads about one post per scroll, so a scan that reaches 3000 there can take hours per account.
 
 | App view | What to check | Excel sheet |
 | --- | --- | --- |

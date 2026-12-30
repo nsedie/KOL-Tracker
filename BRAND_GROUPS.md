@@ -30,6 +30,31 @@ When a Facebook Reel has no view count in the feed, the tracker checks the creat
 - The first migration save makes a byte-for-byte `config.pre-brand-groups-<date>-<time>-<fraction>.json` beside `config.json` before replacing it. It contains settings only. Later launches respect disabled and deleted terms. Exclusions, the vehicle filter and other configuration are retained.
 - **Restore** by closing the tracker, saving a copy of the current settings under another name, and copying the dated backup to `config.json` in the same directory. The next launch previews the legacy list again. A parse or save error leaves the existing file in place. Check write access or restore the backup and retry.
 
+## Industry profiles
+
+**Industry Profile** in the sidebar holds a separate set of brands, keywords, exclusions, context words and the vehicle filter for each industry. Everything under **Maintain terms** edits the active profile only.
+
+- **+ New** creates an empty profile and opens the brand editor, or copies the current profile if you tick the box. **Rename** and **Delete** act on the active profile. Deleting removes its brands and exclusions for good. The last profile cannot be deleted.
+- Switching with a report open offers to reapply the new profile to the collected posts. **No** switches but keeps the visible report until you click **Reapply brand rules**. **Cancel** stays on the current profile.
+- **Context Words Filter** keeps only posts that match a keyword and also mention a context word in the caption, hashtags, mentions or tags. Click **Edit words** to change the list, one word or phrase per line. `bank*` also finds longer words such as `banking`. `-power bank` stops that phrase from counting as `bank`. A keyword that contains a context word, such as `bank data leak`, passes by itself. Changing the filter updates the open report, and posts it hides can be recovered by turning it off.
+- Profiles are locked during a scan and while it is paused. The report footer and the **Industry Profile** column in **Scan Log** name the profile behind the results.
+- **Reset all brands** and **Add Yamaha starter set** appear only in the original 2-wheeler profile.
+
+## Import and export keywords
+
+Both buttons are under **Industry Profile** and act on the current profile. **Export keywords** creates an `.xlsx` file with three sheets.
+
+| Sheet | Columns |
+| --- | --- |
+| **Keywords** | **Brand** and **Keyword** are required. **Matching**, **Status** and **Brand Status** are optional and default to Auto, On and On. |
+| **Excluded Keywords** | One word or phrase per row. |
+| **Context Words** | One entry per row, such as `bank*` or `-power bank`. |
+
+- To make your own file, use a sheet with **Brand** and **Keyword** headings in the first row. Include the brand name as a keyword if it should match by itself. Commas separate several keywords in one cell.
+- **Add** keeps everything you have and adds what is new. **Replace** makes the current lists match the file. Sheets missing from the file are left alone. Export first if you want a copy, because Replace cannot be undone.
+- The preview lists rows it has to skip and why, such as a keyword that already belongs to another brand. Nothing is saved until you choose.
+- The file does not include the vehicle filter or the context filter's on or off setting. Importing the first context words into a profile turns that filter on.
+
 ## Maintain terms
 
 1. In **Tracked Brands**, choose **Manage brands & keywords**. Select **Yamaha** and paste `MT15, R2` if missing. Press **Enter** or **Add terms**. Shift+Enter starts a new line. You can paste a column from Excel. The count beside a brand is its active keyword count.
@@ -75,7 +100,7 @@ Each export creates a new workbook beside the input file. Facebook and mixed rep
 
 ## Technical notes
 
-`brand_groups_version = 1` and `brand_groups` are authoritative. The legacy `tracked_keywords` list is generated from enabled reporting names. Stable group and keyword IDs survive renames. `brand_rules.py` builds a local matcher for a revision. `scan_report.py` keeps observations separate from the grouped results. `reporting.py` shares identity, evidence and metric calculations between the dashboard and Excel.
+`brand_groups_version = 1` and `brand_groups` are authoritative. The legacy `tracked_keywords` list is generated from enabled reporting names. Stable group and keyword IDs survive renames. The active profile's settings stay at the top level of `config.json`. The other profiles are stored in full under `profiles`, and `active_profile` holds the current ID. `brand_rules.py` builds a local matcher for a revision. `scan_report.py` keeps observations separate from the grouped results. `reporting.py` shares identity, evidence and metric calculations between the dashboard and Excel.
 
 Post identity uses case-sensitive shortcodes, including equivalent Instagram media URL paths, or a media ID. A known media ID can join a shortcode when unambiguous. Without either, each observation gets a separate temporary ID and review flag that survives reapplication. Identical captions alone never merge. Resumed records prefer the fresh observation. Metrics use the first available value in report order, filling gaps from eligible saved values. Explicitly hidden likes stay hidden. Disagreements are flagged.
 

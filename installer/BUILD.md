@@ -1,6 +1,6 @@
 # KOL Tracker Windows installer
 
-The single file to distribute is `KOL_Tracker_Setup_x64.exe`. Version 1.1.1 supports Instagram and Facebook, including view counts from the Facebook Reels tab. It installs for the current Windows user. The inner `KOL Tracker.exe` needs the full installed directory. The offline shortcut skips browser session checks. Live scans use Google Chrome and independent profiles for each service.
+The single file to distribute is `KOL_Tracker_Setup_x64.exe`. Version 1.2.0 adds industry profiles, context words and Excel keyword import and export. It installs for the current Windows user. The inner `KOL Tracker.exe` needs the full installed directory. The offline shortcut skips browser session checks. Live scans use Google Chrome and independent profiles for each service.
 
 ## Rebuild
 

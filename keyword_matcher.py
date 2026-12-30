@@ -4,6 +4,12 @@ from __future__ import annotations
 import re
 import unicodedata
 
+# Python leaves vowel signs and other marks out of \w, which would split words in
+# Indian scripts. Joiners are invisible spelling variants (common in Telugu and Malayalam).
+WORD_MARKS = "".join(chr(c) for c in range(0x0300, 0x0E00) if unicodedata.category(chr(c))[0] == "M")
+WORD = rf"[\w{WORD_MARKS}]"
+JOINERS = dict.fromkeys((0x200C, 0x200D))
+
 FOUR_WHEELER_CUES = re.compile(
     r"\b(?:car|cars|SUV|SUVs|sedan|hatchback|MPV|crossover|4[- ]?wheeler|four[- ]?wheeler|carnews)\b"
     r"|\b(?:Maruti(?:\s+Suzuki)?|Hyundai|Tata\s+Motors|Kia|Mahindra|Toyota|Renault|Nissan|Skoda|Volkswagen|"
@@ -33,8 +39,8 @@ def is_four_wheeler_only(text: str) -> bool:
 
 
 def _forms(keyword: str) -> list[str]:
-    normalized = unicodedata.normalize("NFKC", str(keyword)).strip().lstrip("@#")
-    words = re.findall(r"[\w]+", normalized, flags=re.UNICODE)
+    normalized = unicodedata.normalize("NFKC", str(keyword).translate(JOINERS)).strip().lstrip("@#")
+    words = re.findall(f"{WORD}+", normalized)
     if not words: return []
     joined = " ".join(words)
     collapsed = "".join(words)
@@ -76,15 +82,15 @@ class KeywordIndex:
         for original in keywords:
             forms = _forms(original)
             if forms:
-                patterns = [re.compile(rf"(?<![\w]){re.escape(form)}(?![\w])", re.IGNORECASE) for form in forms]
+                patterns = [re.compile(f"(?<!{WORD}){re.escape(form)}(?!{WORD})", re.IGNORECASE) for form in forms]
                 compact = re.sub(r"[\s_]", "", forms[0]).casefold()
                 self.rules.append((original, patterns, compact))
 
     def match(self, text: str) -> list[str]:
         if not self.rules:
             return []
-        text = " ".join(unicodedata.normalize("NFKC", str(text or "")).split())
-        compounds = re.findall(r"[#@]([\w.]+)", text)
+        text = " ".join(unicodedata.normalize("NFKC", str(text or "").translate(JOINERS)).split())
+        compounds = re.findall(rf"[#@]([\w.{WORD_MARKS}]+)", text)
         # Expand each tag separately so two unrelated tags can't form a phrase.
         split_compounds = "\n".join(
             re.sub(r"_+", " ", re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])|(?<=[a-z])(?=[A-Z])", " ", token))

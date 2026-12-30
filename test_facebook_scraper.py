@@ -2,7 +2,7 @@
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from patchright.sync_api import Error as BrowserError, sync_playwright
 
@@ -61,6 +61,45 @@ class FacebookParserTests(unittest.TestCase):
         self.assertEqual(_count(["7.2K views", "7,243 views"], "views"), 7243)
         self.assertIsNone(_count(["Like", "Like: 3", "Love: 2", "100 comments"], "likes"))
         self.assertIsNone(_count(["Share"], "shares"))
+
+    def test_highest_post_limit_is_not_cut_short_by_scrolling(self):
+        def collector():
+            scraper = FacebookScraper("unused", {})
+            page = Mock(url="https://www.facebook.com/example/")
+            page.goto.return_value.status = 200
+            page.locator.return_value.all_inner_texts.return_value = []
+            page.locator.return_value.evaluate_all.side_effect = lambda _js: [
+                {"position": "", "index": 0, "pinned": False, "caption": "Post", "expand": False}]
+            scraper._context = Mock()
+            scraper._context.new_page.return_value = page
+            return scraper
+
+        stamp = SimpleNamespace(day=date(2025, 12, 15), timestamp=None, approximate=False)
+        numbers = iter(range(1, 5000))
+        with patch("facebook_scraper._failure", return_value=None), \
+                patch("facebook_scraper._expanded", side_effect=lambda card, *_: card), \
+                patch("facebook_scraper._post", side_effect=lambda _c, url, *_: dict(
+                    post_url=url, publish_date="2025-12-15", publish_timestamp=None)), \
+                patch("facebook_scraper._resolve_card", side_effect=lambda _p, _l, card, *_: (
+                    card, (f"https://www.facebook.com/example/posts/{next(numbers)}/", None, stamp))):
+            result = collector()._scan_feed("example", "2025-12-01", "2025-12-31", 0, 0, None, None, 0, 3000)
+        self.assertEqual(len(result["posts"]), 3000)
+        self.assertIn("Max Posts (3000)", result["error"])
+
+        # One new Reel per scroll. The last one is far beyond the previous 200 scrolls.
+        reel = dict(username="example", post_type="Reel", post_url="https://www.facebook.com/reel/900/")
+        reels = iter(range(1, 5000))
+
+        def tiles(_found, wanted):
+            key = f"fb:{next(reels)}"
+            for post in wanted.pop(key, []):
+                post["views"] = 7
+            return {key}
+
+        with patch("facebook_scraper._failure", return_value=None), \
+                patch("facebook_scraper._apply_reel_tiles", side_effect=tiles):
+            self.assertEqual(collector().enrich_reel_views("example", [reel], max_posts=3000), "")
+        self.assertEqual(reel["views"], 7)
 
     def test_close_login_and_pause_without_loading_any_page(self):
         collector = FacebookScraper("unused", {})

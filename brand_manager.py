@@ -8,7 +8,8 @@ from tkinter import messagebox, ttk
 import customtkinter as ctk
 
 from brand_rules import (
-    TERM_KINDS, GroupMatcher, add_terms, default_groups, new_group, new_term, term_key, validate_groups,
+    PROFILE_NAME_LIMIT, TERM_KINDS, GroupMatcher, add_terms, default_groups, new_group, new_term, parse_context,
+    term_key, validate_groups,
 )
 from ui_theme import (
     ACCENT_AMBER, ACCENT_CYAN, ACCENT_CYAN_SOFT, ACCENT_IG_PINK, ACCENT_IG_PINK_HOVER,
@@ -143,6 +144,8 @@ def _test_report(outcome):
         reasons.append("Excluded by " + ", ".join(outcome["excluded_terms"]))
     if outcome["car_only"]:
         reasons.append("Car-only context filter")
+    if outcome["off_context"]:
+        reasons.append("No context word")
     if reasons:
         lines = ["No credit  ·  " + "  ·  ".join(reasons)]
     elif matches:
@@ -202,15 +205,121 @@ class _CaptionTest(_Modal):
         self.destroy()
 
 
+class ProfileDialog(_Modal):
+    """Name a profile. build(name, copy) returns the new settings or raises ValueError."""
+
+    def __init__(self, parent, title, build, *, initial="", copy_from=None):
+        super().__init__(parent, title)
+        self.result = None
+        self.build = build
+        _label(self, title, strong=True, color=TEXT_PRIMARY).pack(fill="x", padx=14, pady=(12, 6))
+        self.name = _entry(self, f"e.g. Passenger Cars, up to {PROFILE_NAME_LIMIT} characters")
+        self.name.pack(fill="x", padx=14)
+        if initial:
+            self.name.insert(0, initial)
+        self.copy = None
+        if copy_from:
+            self.copy = ctk.CTkCheckBox(self, text="Start with a copy of the current profile", font=(UI_FONT, 12))
+            self.copy.pack(anchor="w", padx=14, pady=(10, 0))
+            hint = f"Leave this off to start empty. A copy includes every brand and exclusion in {copy_from}."
+        else:
+            hint = "Brands, keywords and exclusions stay the same."
+        _label(self, hint).pack(fill="x", padx=14, pady=6)
+        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions.pack(fill="x", side="bottom", padx=14, pady=12)
+        _button(actions, "Create" if copy_from else "Rename", self._accept, primary=True).pack(side="right")
+        _button(actions, "Cancel", self.destroy).pack(side="right", padx=6)
+        self.name.bind("<Return>", self._accept)
+        height = 194 if copy_from else 158
+        self._open(560, height, (460, height))
+        self.name.focus_set()
+        if initial:
+            self.name.select_range(0, "end")
+
+    def _accept(self, _event=None):
+        try:
+            self.result = self.build(self.name.get(), bool(self.copy and self.copy.get()))
+        except ValueError as error:
+            messagebox.showwarning(self.title(), str(error), parent=self)
+            return
+        self.destroy()
+
+
+class ContextDialog(_Modal):
+    """Edit the words a post must also mention. Only Save returns a list."""
+
+    def __init__(self, parent, entries, profile):
+        super().__init__(parent, "Context words")
+        self.result = None
+        _label(self, f"Context words · {profile}", strong=True, color=TEXT_PRIMARY).pack(
+            fill="x", padx=14, pady=(12, 0))
+        _label(self, "With the filter on, a post counts only if it also mentions one of these.").pack(
+            fill="x", padx=14, pady=(2, 6))
+        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions.pack(side="bottom", fill="x", padx=14, pady=12)
+        _button(actions, "Save", self._save, primary=True).pack(side="right")
+        _button(actions, "Cancel", self.destroy).pack(side="right", padx=6)
+        _label(self, "One per line. bank* also finds longer words. -power bank stops that phrase counting.").pack(
+            side="bottom", fill="x", padx=14, pady=(6, 0))
+        self.words = _textbox(self, 200)
+        self.words.pack(fill="both", expand=True, padx=14)
+        self.words.insert("1.0", "\n".join(entries))
+        self._open(600, 480, (480, 320))
+        self.words.focus_set()
+
+    def _save(self):
+        try:
+            self.result = parse_context(self.words.get("1.0", "end-1c"))
+        except ValueError as error:
+            messagebox.showwarning(self.title(), str(error), parent=self)
+            return
+        self.destroy()
+
+
+class ImportDialog(_Modal):
+    """Preview an import. result is "add", "replace" or None."""
+
+    def __init__(self, parent, file_name, profile, add, replace):
+        super().__init__(parent, "Import keywords")
+        self.result = None
+        _label(self, f"Import into {profile}", strong=True, color=TEXT_PRIMARY).pack(fill="x", padx=14, pady=(12, 0))
+        _label(self, file_name).pack(fill="x", padx=14, pady=(2, 6))
+        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions.pack(side="bottom", fill="x", padx=14, pady=12)
+        _button(actions, "Add", lambda: self._choose("add"), primary=True).pack(side="right")
+        _button(actions, "Replace", lambda: self._choose("replace"), color=ACCENT_ROSE).pack(side="right", padx=6)
+        _button(actions, "Cancel", self.destroy).pack(side="right")
+        lines = [f"Add  ·  {add.added:,} new, {add.unchanged:,} already there. Nothing is removed.",
+                 f"Replace  ·  {replace.added:,} new, {replace.unchanged:,} kept, {replace.removed:,} removed. "
+                 "Export first if you want a copy of the current list.",
+                 "Counts include excluded keywords and context words. Sheets missing from the file are left alone."]
+        notes = list(dict.fromkeys([*add.skipped, *replace.skipped]))
+        if notes:
+            lines += [f"Skipped, please check  ·  {len(notes):,}",
+                      "\n".join(notes)]
+        self.report = _textbox(self, 160)
+        self.report.pack(fill="both", expand=True, padx=14)
+        _display(self.report, "\n\n".join(lines))
+        self._open(620, 400, (460, 280))
+
+    def _choose(self, choice):
+        self.result = choice
+        self.destroy()
+
+
 class BrandManager(_Modal):
     """Manage a private copy of the rules, leaving persistence to the app."""
 
-    def __init__(self, parent, groups, excluded_keywords, ignore_four_wheeler, *, notes=()):
-        super().__init__(parent, "Manage brands & keywords")
+    def __init__(self, parent, groups, excluded_keywords, ignore_four_wheeler, *, notes=(), profile="",
+                 two_wheeler_defaults=True, context=()):
+        super().__init__(parent, "Manage brands & keywords" + (f" · {profile}" if profile else ""))
         self.result = None
+        # The Yamaha starter set and the reset list only suit the original profile.
+        self.two_wheeler_defaults = two_wheeler_defaults
         self.groups = deepcopy(groups)
         self.excluded_keywords = tuple(excluded_keywords)
         self.ignore_four_wheeler = ignore_four_wheeler
+        self.context = tuple(context)
         self.current = None
         self.pending = {}
         self.test_text = ("", "")
@@ -231,7 +340,8 @@ class BrandManager(_Modal):
 
         foot = ctk.CTkFrame(self, fg_color="transparent")
         foot.pack(side="bottom", fill="x", padx=14, pady=10)
-        _button(foot, "Reset all brands", self._reset, width=117).pack(side="left")
+        if self.two_wheeler_defaults:
+            _button(foot, "Reset all brands", self._reset, width=117).pack(side="left")
         hint = "Save creates a dated settings backup." if notes else "Changes stay in this draft until you save."
         _label(foot, hint).pack(side="left", padx=12)
         _button(foot, "Save", self._save, primary=True).pack(side="right")
@@ -344,7 +454,7 @@ class BrandManager(_Modal):
             state = "On" if group["enabled"] else "Off"
             self.brands.insert("", "end", iid=group["id"], values=(group["name"], count, state),
                                tags=() if count else ("off",))
-        if any(term_key(g["name"]) == "yamaha" for g in self.groups):
+        if not self.two_wheeler_defaults or any(term_key(g["name"]) == "yamaha" for g in self.groups):
             self.starter.pack_forget()
         elif not self.starter.winfo_manager():
             self.starter.pack(before=self.brands.master, side="bottom", fill="x", padx=10, pady=(0, 10))
@@ -644,7 +754,7 @@ class BrandManager(_Modal):
 
     def _test_caption(self):
         if self._ready():
-            matcher = GroupMatcher(self.groups, self.excluded_keywords, self.ignore_four_wheeler)
+            matcher = GroupMatcher(self.groups, self.excluded_keywords, self.ignore_four_wheeler, self.context)
             dialog = _CaptionTest(self, matcher, *self.test_text)
             self._wait_for(dialog)
             self.test_text = dialog.saved_text

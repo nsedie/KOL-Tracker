@@ -359,7 +359,8 @@ def _audit_rows(audit, summaries):
             row.get("status"), row.get("posts_scanned", 0),
             summary.get("total_mentions", row.get("matches", 0)), row.get("error", ""),
             summary.get("unique_matched_posts", 0), row.get("report_mode"), row.get("rule_version"),
-            row.get("date_range"), row.get("platform") or "Instagram", row.get("source_column"), _hit_rate(row),
+            row.get("date_range"), row.get("platform") or "Instagram", row.get("source_column"),
+            row.get("rule_profile"), _hit_rate(row),
         ]
 
 
@@ -461,7 +462,7 @@ def save_results(results: list[dict], original_df: pd.DataFrame, original_path: 
     _write_sheet(workbook, "Scan Log", [
         "Account Name / Input", username_header, "Account URL", "Status", "Posts Scanned in Date Range",
         "Matches", "Error Details", "Unique Matched Posts", "Report Mode", "Rule Version",
-        "Date Range", "Platform", "Source Column", "Hit Rate",
+        "Date Range", "Platform", "Source Column", "Industry Profile", "Hit Rate",
     ], _audit_rows(audit, summaries), {"Matches": "Total brand credits for this account."})
 
     # Exclusive creation also protects two exports made in the same second.

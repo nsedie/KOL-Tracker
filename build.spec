@@ -33,6 +33,7 @@ a = Analysis(
         'ui_dialogs',
         'brand_rules',
         'brand_manager',
+        'keyword_file',
         'reporting',
         'scan_report',
         'instagram_api',

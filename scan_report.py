@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 
-from brand_rules import GroupMatcher
+from brand_rules import GroupMatcher, active_context, active_profile
 from reporting import account_key, facebook_cache_post, post_id, read_account_cache, resolve_observations
 
 
@@ -18,8 +18,10 @@ OFFLINE = "Saved posts · coverage unverified"
 
 
 def rule_version(config: dict) -> str:
-    """A short content fingerprint for the three inputs to classification."""
+    """A short content fingerprint for the inputs to classification."""
     settings = {key: config[key] for key in ("brand_groups", "excluded_keywords", "two_wheeler_only")}
+    if active_context(config):
+        settings["context"] = active_context(config)
     data = json.dumps(settings, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(data.encode("utf-8")).hexdigest()[:10]
 
@@ -29,16 +31,17 @@ class Rules:
 
     def __init__(self, config: dict):
         self.version = rule_version(config)
+        self.profile = active_profile(config)["name"] if "profiles" in config else ""
         self.groups = deepcopy(config["brand_groups"])
         self.exclusions = tuple(config["excluded_keywords"])
         self.vehicle_filter = config["two_wheeler_only"]
-        self.matcher = GroupMatcher(self.groups, self.exclusions, self.vehicle_filter)
+        self.matcher = GroupMatcher(self.groups, self.exclusions, self.vehicle_filter, active_context(config))
         self.names = list(self.matcher.names)
 
     def classify(self, record: dict) -> dict | None:
         decision = self.matcher.match(record)
         hits = decision["brand_matches"]
-        if decision["car_only"] or decision["excluded_terms"] or not hits:
+        if decision["car_only"] or decision["off_context"] or decision["excluded_terms"] or not hits:
             return None
         # Keep per-brand review notes off a rival's detail row on the same post.
         local = {flag for hit in hits for flag in hit.get("review_flags", [])}
@@ -125,7 +128,8 @@ class Report:
     def bind(self, rules: Rules, start: str, end: str) -> None:
         self.rules, self.start, self.end = rules, start, end
         for row in self.audit:
-            row.update(report_mode=self.mode, rule_version=rules.version, date_range=f"{start} to {end}")
+            row.update(report_mode=self.mode, rule_version=rules.version, rule_profile=rules.profile,
+                       date_range=f"{start} to {end}")
 
     def accept(self, batch) -> None:
         """Commit a whole account to the visible snapshot on the UI thread."""

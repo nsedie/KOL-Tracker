@@ -4,7 +4,7 @@ RequestExecutionLevel user
 !include "x64.nsh"
 !include "FileFunc.nsh"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\KOLTracker"
-!define APP_VERSION "1.1.1"
+!define APP_VERSION "1.2.0"
 Name "KOL Tracker"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\KOL Tracker"
